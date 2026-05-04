@@ -2,6 +2,7 @@ import streamlit as st
 import os
 import sys
 import time
+import pandas as pd
 
 st.set_page_config(
     page_title="Reading Comprehension Quiz System",
@@ -30,19 +31,22 @@ def get_models():
 
 def init_session_state():
     defaults = {
-        "screen":       1,
-        "article":      "",
-        "question":     "",
-        "options":      {},
-        "correct_key":  "",
-        "hints":        [],
-        "hints_shown":  [],
-        "user_answer":  None,
-        "checked":      False,
-        "result":       None,
-        "latency":      0.0,
-        "session_log":  [],
-        "race_sample":  None
+        "screen":        1,
+        "article":       "",
+        "question":      "",
+        "options":       {},
+        "correct_key":   "",
+        "hints":         [],
+        "hints_shown":   [],
+        "user_answer":   None,
+        "checked":       False,
+        "result":        None,
+        "confidence":    0.0,
+        "latency":       0.0,
+        "session_log":   [],
+        "race_sample":   None,
+        "model_a_log":   [],
+        "model_b_log":   []
     }
     for key, val in defaults.items():
         if key not in st.session_state:
@@ -56,14 +60,15 @@ def show_sidebar(models, errors):
 
         st.subheader("Navigation")
         screens = {
-            "📝 1. Article Input":     1,
-            "❓ 2. Quiz View":         2,
-            "💡 3. Hint Panel":        3,
-            "📊 4. Analytics":         4
+            "📝 1. Article Input": 1,
+            "❓ 2. Quiz View":     2,
+            "💡 3. Hint Panel":    3,
+            "📊 4. Analytics":     4
         }
         for label, num in screens.items():
             if st.button(label, use_container_width=True):
                 st.session_state.screen = num
+                st.rerun()
 
         st.markdown("---")
         st.subheader("Model Status")
@@ -73,89 +78,78 @@ def show_sidebar(models, errors):
             st.write(f"{status} {name}")
 
         if errors:
-            with st.expander("⚠️ Model Load Warnings"):
+            with st.expander("⚠️ Warnings"):
                 for e in errors:
                     st.warning(e)
 
 
 def screen_1(models):
     st.title("📝 Step 1 — Enter a Reading Passage")
-    st.markdown("Paste a reading passage below, upload a text file, or load a random sample from the RACE dataset.")
+    st.markdown("Paste a passage below, upload a .txt file, or load a random RACE sample.")
     st.markdown("---")
 
     col1, col2 = st.columns([3, 1])
 
     with col2:
         st.subheader("Quick Load")
-        if st.button("🎲 Load Random RACE Sample", use_container_width=True):
-            with st.spinner("Loading sample..."):
+        if st.button("🎲 Random RACE Sample", use_container_width=True):
+            with st.spinner("Loading..."):
                 sample, err = load_random_race_sample(BASE_DIR)
                 if sample:
                     st.session_state.article     = sample["article"]
                     st.session_state.race_sample = sample
                     st.success("Sample loaded.")
                 else:
-                    st.error("Could not load sample. Check data/raw/train.csv.")
+                    st.error("Could not load. Check data/raw/train.csv")
 
         st.markdown("---")
-        st.subheader("Upload File")
-        uploaded = st.file_uploader(
-            "Upload .txt file",
-            type=["txt"],
-            help="Upload a plain text file containing a reading passage."
-        )
-        if uploaded is not None:
+        uploaded = st.file_uploader("Upload .txt", type=["txt"])
+        if uploaded:
             content = uploaded.read().decode("utf-8")
             st.session_state.article = content
-            st.success(f"File loaded — {len(content.split())} words.")
+            st.success(f"Loaded — {len(content.split())} words.")
 
     with col1:
         article_input = st.text_area(
             "Reading Passage",
             value=st.session_state.article,
             height=350,
-            placeholder="Paste your reading passage here...",
-            help="The passage should be at least 50 words for best results."
+            placeholder="Paste your reading passage here..."
         )
 
         word_count = len(article_input.split()) if article_input.strip() else 0
         st.caption(f"Word count: {word_count}")
 
-        if word_count < 20 and word_count > 0:
-            st.warning("Passage is very short. Please use at least 50 words for good questions.")
+        if 0 < word_count < 20:
+            st.warning("Passage is very short. Use at least 50 words for best results.")
 
         st.markdown("---")
+        sub_col, clr_col = st.columns([2, 1])
 
-        submit_col, clear_col = st.columns([2, 1])
-
-        with submit_col:
-            submit_clicked = st.button(
+        with sub_col:
+            submit = st.button(
                 "🚀 Generate Quiz",
                 type="primary",
                 use_container_width=True,
                 disabled=(word_count < 5)
             )
 
-        with clear_col:
+        with clr_col:
             if st.button("🗑️ Clear", use_container_width=True):
                 st.session_state.article     = ""
                 st.session_state.race_sample = None
                 st.rerun()
 
-        if submit_clicked:
+        if submit:
             if not article_input.strip():
-                st.error("Please enter a reading passage before submitting.")
-            elif word_count < 5:
-                st.error("Passage is too short. Please enter at least 5 words.")
+                st.error("Please enter a reading passage.")
             else:
                 st.session_state.article = article_input
-
-                with st.spinner("Generating question, distractors, and hints..."):
+                with st.spinner("Generating question, options, and hints..."):
                     results = run_full_inference(article_input, models)
 
                 if results.get("error"):
-                    st.error(f"Error during inference: {results['error']}")
-                    st.info("Tip: Make sure all model files are present in the models/ folder.")
+                    st.error(f"Inference error: {results['error']}")
                 else:
                     st.session_state.question    = results["question"]
                     st.session_state.options     = results["options"]
@@ -165,27 +159,207 @@ def screen_1(models):
                     st.session_state.user_answer = None
                     st.session_state.checked     = False
                     st.session_state.result      = None
+                    st.session_state.confidence  = 0.0
                     st.session_state.latency     = results["latency"]
 
-                    log_entry = {
+                    st.session_state.session_log.append({
                         "article_words": word_count,
                         "question":      results["question"][:80],
-                        "latency":       round(results["latency"], 3)
-                    }
-                    st.session_state.session_log.append(log_entry)
+                        "latency_sec":   round(results["latency"], 3)
+                    })
 
-                    st.success(f"Quiz generated in {results['latency']:.2f} seconds.")
+                    st.success(f"Quiz ready in {results['latency']:.2f}s.")
                     st.session_state.screen = 2
                     st.rerun()
 
     if st.session_state.race_sample:
-        with st.expander("📋 View RACE Sample Details"):
-            sample = st.session_state.race_sample
-            st.write("**Original Question:**", sample["question"])
-            st.write("**Options:**")
-            for key in ["A","B","C","D"]:
-                marker = "✅" if key == sample["answer"] else "  "
-                st.write(f"{marker} **{key}:** {sample[key]}")
+        with st.expander("📋 RACE Sample — Original Q&A"):
+            s = st.session_state.race_sample
+            st.write("**Question:**", s["question"])
+            for k in ["A","B","C","D"]:
+                marker = "✅" if k == s["answer"] else "  "
+                st.write(f"{marker} **{k}:** {s[k]}")
+
+
+def screen_2(models):
+    st.title("❓ Step 2 — Answer the Quiz")
+    st.markdown("---")
+
+    if not st.session_state.question:
+        st.warning("No question generated yet.")
+        st.info("Go to Screen 1 to enter a passage and generate a quiz.")
+        if st.button("← Go to Article Input"):
+            st.session_state.screen = 1
+            st.rerun()
+        return
+
+    with st.expander("📄 Reading Passage", expanded=False):
+        st.write(st.session_state.article[:1000] +
+                 ("..." if len(st.session_state.article) > 1000 else ""))
+
+    st.markdown("---")
+    st.subheader("Question")
+    st.markdown(f"### {st.session_state.question}")
+    st.markdown("---")
+
+    st.subheader("Choose Your Answer")
+
+    options      = st.session_state.options
+    option_keys  = ["A", "B", "C", "D"]
+    option_labels = [
+        f"**{k}:** {options.get(k, '')}" for k in option_keys
+    ]
+
+    user_choice = st.radio(
+        "Select one option:",
+        option_keys,
+        format_func=lambda k: f"{k}:  {options.get(k, '')}",
+        index=None,
+        key="quiz_radio"
+    )
+
+    if user_choice:
+        st.session_state.user_answer = user_choice
+
+    st.markdown("---")
+
+    col_check, col_hint, col_back = st.columns([2, 2, 1])
+
+    with col_check:
+        check_clicked = st.button(
+            "✅ Check Answer",
+            type="primary",
+            use_container_width=True,
+            disabled=(st.session_state.user_answer is None)
+        )
+
+    with col_hint:
+        if st.button("💡 Need a Hint?", use_container_width=True):
+            st.session_state.screen = 3
+            st.rerun()
+
+    with col_back:
+        if st.button("← Back", use_container_width=True):
+            st.session_state.screen = 1
+            st.rerun()
+
+    if check_clicked and st.session_state.user_answer:
+        selected_key    = st.session_state.user_answer
+        selected_option = options.get(selected_key, "")
+        correct_key     = st.session_state.correct_key
+        correct_option  = options.get(correct_key, "")
+
+        with st.spinner("Verifying answer..."):
+            pred, confidence, latency = verify_answer(
+                st.session_state.article,
+                st.session_state.question,
+                selected_option,
+                models
+            )
+
+        is_correct = (selected_key == correct_key)
+
+        st.session_state.checked    = True
+        st.session_state.result     = is_correct
+        st.session_state.confidence = confidence
+
+        st.session_state.model_a_log.append({
+            "question":      st.session_state.question[:60],
+            "selected":      selected_key,
+            "correct":       correct_key,
+            "is_correct":    is_correct,
+            "confidence":    round(confidence, 4),
+            "latency_sec":   round(latency, 3)
+        })
+
+    if st.session_state.checked:
+        st.markdown("---")
+        st.subheader("Result")
+
+        is_correct  = st.session_state.result
+        confidence  = st.session_state.confidence
+        correct_key = st.session_state.correct_key
+
+        if is_correct:
+            st.success("🎉 Correct! Well done!")
+            st.markdown(
+                f"<div style='background-color:#d4edda;padding:20px;"
+                f"border-radius:10px;border-left:5px solid #28a745'>"
+                f"<h3 style='color:#155724'>✅ Your answer is CORRECT</h3>"
+                f"<p style='color:#155724'>You selected: <strong>{st.session_state.user_answer}</strong> — "
+                f"{st.session_state.options.get(st.session_state.user_answer, '')}</p>"
+                f"<p style='color:#155724'>Model confidence: <strong>{confidence*100:.1f}%</strong></p>"
+                f"</div>",
+                unsafe_allow_html=True
+            )
+        else:
+            st.error("❌ Incorrect. Try the hints for guidance.")
+            st.markdown(
+                f"<div style='background-color:#f8d7da;padding:20px;"
+                f"border-radius:10px;border-left:5px solid #dc3545'>"
+                f"<h3 style='color:#721c24'>❌ Your answer is INCORRECT</h3>"
+                f"<p style='color:#721c24'>You selected: <strong>{st.session_state.user_answer}</strong> — "
+                f"{st.session_state.options.get(st.session_state.user_answer, '')}</p>"
+                f"<p style='color:#721c24'>Model confidence it was wrong: <strong>{(1-confidence)*100:.1f}%</strong></p>"
+                f"</div>",
+                unsafe_allow_html=True
+            )
+
+        st.markdown("---")
+
+        st.subheader("All Options")
+        for k in ["A","B","C","D"]:
+            opt_text = options.get(k, "")
+            if k == correct_key:
+                st.markdown(
+                    f"<div style='background:#d4edda;padding:10px;"
+                    f"border-radius:6px;margin:4px 0'>"
+                    f"✅ <strong>{k}:</strong> {opt_text} <em>(Correct Answer)</em></div>",
+                    unsafe_allow_html=True
+                )
+            elif k == st.session_state.user_answer and not is_correct:
+                st.markdown(
+                    f"<div style='background:#f8d7da;padding:10px;"
+                    f"border-radius:6px;margin:4px 0'>"
+                    f"❌ <strong>{k}:</strong> {opt_text} <em>(Your Choice)</em></div>",
+                    unsafe_allow_html=True
+                )
+            else:
+                st.markdown(
+                    f"<div style='background:#f8f9fa;padding:10px;"
+                    f"border-radius:6px;margin:4px 0'>"
+                    f"&nbsp;&nbsp; <strong>{k}:</strong> {opt_text}</div>",
+                    unsafe_allow_html=True
+                )
+
+        st.markdown("---")
+        next_col, hint_col = st.columns(2)
+
+        with next_col:
+            if st.button("💡 View Hints", use_container_width=True):
+                st.session_state.screen = 3
+                st.rerun()
+
+        with hint_col:
+            if st.button("🔄 Try New Article", use_container_width=True):
+                st.session_state.screen = 1
+                st.rerun()
+
+
+def screen_3_placeholder():
+    st.title("💡 Step 3 — Hints")
+    st.info("Screen 3 coming in Step 18.")
+    if st.button("← Back to Quiz"):
+        st.session_state.screen = 2
+        st.rerun()
+
+
+def screen_4_placeholder():
+    st.title("📊 Step 4 — Analytics")
+    st.info("Screen 4 coming in Step 19.")
+    if st.button("← Back"):
+        st.session_state.screen = 1
+        st.rerun()
 
 
 def main():
@@ -196,14 +370,11 @@ def main():
     if st.session_state.screen == 1:
         screen_1(models)
     elif st.session_state.screen == 2:
-        st.info("Screen 2 (Quiz View) coming in Step 17. Use sidebar to navigate back.")
-        if st.button("← Back to Article Input"):
-            st.session_state.screen = 1
-            st.rerun()
+        screen_2(models)
     elif st.session_state.screen == 3:
-        st.info("Screen 3 (Hint Panel) coming in Step 18.")
+        screen_3_placeholder()
     elif st.session_state.screen == 4:
-        st.info("Screen 4 (Analytics) coming in Step 19.")
+        screen_4_placeholder()
 
 
 if __name__ == "__main__":
