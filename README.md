@@ -2,7 +2,7 @@
 
 **Course:** Artificial Intelligence — BS(CS) Spring 2026  
 **University:** FAST-NUCES, Islamabad Campus  
-**Dataset:** RACE (ReAding Comprehension from Examinations)
+**Dataset:** RACE (Reading Comprehension from Examinations)
 
 ## Project Overview
 
@@ -10,8 +10,8 @@ An AI-powered system that automatically generates multiple-choice questions from
 
 ## Team Members
 
-- Member 1: [Your Name] — [Your Roll Number]
-- Member 2: [Partner Name] — [Partner Roll Number]
+- Member 1: [AhmedIrfan] — [23i-0020]
+- Member 2: [MuhammadSaad] — [23i-0667]
 
 ## Setup Instructions
 
