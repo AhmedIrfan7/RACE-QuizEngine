@@ -170,3 +170,30 @@ def load_random_race_sample(base_dir):
         "answer":   answer
     }
     return sample, None
+
+def get_default_article():
+    return {
+        "article": (
+            "The Amazon rainforest, often referred to as the lungs of the Earth, "
+            "produces more than twenty percent of the world's oxygen. It covers over "
+            "five and a half million square kilometers across nine countries in South "
+            "America, with the majority located in Brazil. The forest is home to an "
+            "estimated ten percent of all species on Earth, including more than forty "
+            "thousand plant species, thirteen hundred bird species, and three thousand "
+            "types of fish. Scientists believe that many species in the Amazon have "
+            "not yet been discovered or catalogued by researchers. The rainforest also "
+            "plays a critical role in regulating the global climate by absorbing large "
+            "amounts of carbon dioxide from the atmosphere. However, deforestation "
+            "caused by agriculture, logging, and urban expansion threatens this vital "
+            "ecosystem. Studies show that approximately seventeen percent of the Amazon "
+            "has been destroyed over the last fifty years. Conservation efforts by "
+            "governments and international organizations aim to slow this destruction "
+            "and protect the remaining forest for future generations."
+        ),
+        "question": "What percentage of the world's oxygen does the Amazon produce?",
+        "A": "More than twenty percent",
+        "B": "Less than five percent",
+        "C": "Exactly fifty percent",
+        "D": "Around ten percent",
+        "answer": "A"
+    }
