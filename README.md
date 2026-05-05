@@ -12,8 +12,8 @@ markdown# Intelligent Reading Comprehension and Quiz Generation System
 
 | Name | Roll Number |
 |------|-------------|
-| Ahmed Irfan | [23i-0020] |
-| Muhammad Saad | [23i-0667] |
+| Ahmed Irfan | 23i-0020 |
+| Muhammad Saad | 23i-0667 |
 
 ---
 
