@@ -1,4 +1,4 @@
-markdown# Intelligent Reading Comprehension and Quiz Generation System
+# Intelligent Reading Comprehension and Quiz Generation System
 
 **Course:** Artificial Intelligence — BS(CS) Spring 2026  
 **University:** National University of Computer and Emerging Sciences (FAST), Islamabad Campus  
