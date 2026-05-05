@@ -36,16 +36,15 @@ def clean_text(text):
 
 
 def extract_candidate_phrases(article, correct_answer, max_candidates=20):
-    sentences = re.split(r'(?<=[.!?])\s+', article.strip())
-    words     = article.lower().split()
-    words     = [w.strip(string.punctuation) for w in words]
-    words     = [w for w in words if w not in STOPWORDS and len(w) > 3]
-
-    word_freq = Counter(words)
+    sentences     = re.split(r'(?<=[.!?])\s+', article.strip())
+    words         = article.lower().split()
+    words         = [w.strip(string.punctuation) for w in words]
+    words         = [w for w in words if w not in STOPWORDS and len(w) > 3]
+    word_freq     = Counter(words)
     correct_clean = clean_text(correct_answer)
 
     candidates = []
-    seen = set()
+    seen       = set()
 
     for sent in sentences:
         sent_words = sent.lower().split()
@@ -64,7 +63,7 @@ def extract_candidate_phrases(article, correct_answer, max_candidates=20):
     for length in [2, 3]:
         for sent in sentences[:5]:
             sent_clean = clean_text(sent)
-            tokens = sent_clean.split()
+            tokens     = sent_clean.split()
             for i in range(len(tokens) - length + 1):
                 phrase = " ".join(tokens[i:i+length])
                 if phrase not in seen and correct_clean not in phrase:
@@ -75,23 +74,20 @@ def extract_candidate_phrases(article, correct_answer, max_candidates=20):
                         "in_answer": 0
                     })
 
-    candidates = candidates[:max_candidates]
-    return candidates
+    return candidates[:max_candidates]
 
 
 def build_distractor_features(candidates, correct_answer, article):
     vectorizer = CountVectorizer(binary=True, max_features=500)
-
-    texts = [c["phrase"] for c in candidates]
+    texts      = [c["phrase"] for c in candidates]
     texts.append(correct_answer)
     texts.append(article[:500])
 
     try:
         vectorizer.fit(texts)
-        X_candidates = vectorizer.transform([c["phrase"] for c in candidates])
-        X_answer     = vectorizer.transform([correct_answer])
-        X_article    = vectorizer.transform([article[:500]])
-
+        X_candidates   = vectorizer.transform([c["phrase"] for c in candidates])
+        X_answer       = vectorizer.transform([correct_answer])
+        X_article      = vectorizer.transform([article[:500]])
         sim_to_answer  = cosine_similarity(X_candidates, X_answer).flatten()
         sim_to_article = cosine_similarity(X_candidates, X_article).flatten()
     except Exception:
@@ -201,14 +197,14 @@ def apply_diversity_penalty(candidates, selected, penalty=0.5):
 
     penalized = []
     for c in candidates:
-        c_words    = set(c["phrase"].split())
+        c_words     = set(c["phrase"].split())
         max_overlap = 0
         for s in selected:
-            s_words  = set(s["phrase"].split())
-            overlap  = len(c_words.intersection(s_words))
-            denom    = max(len(c_words), 1)
+            s_words     = set(s["phrase"].split())
+            overlap     = len(c_words.intersection(s_words))
+            denom       = max(len(c_words), 1)
             max_overlap = max(max_overlap, overlap / denom)
-        score = c.get("score", 0.5) * (1 - penalty * max_overlap)
+        score  = c.get("score", 0.5) * (1 - penalty * max_overlap)
         c_copy = dict(c)
         c_copy["score"] = score
         penalized.append(c_copy)
@@ -223,28 +219,35 @@ def generate_distractors(article, correct_answer, ranker, n_distractors=3):
     )
 
     if len(candidates) == 0:
-        fallback = [
+        return [
             "None of the above",
             "Cannot be determined",
             "Not mentioned in the passage"
-        ]
-        return fallback[:n_distractors]
+        ][:n_distractors]
 
     features = build_distractor_features(candidates, correct_answer, article)
 
-    try:
-        scores = ranker.predict_proba(features)[:, 1]
-    except Exception:
-        scores = ranker.decision_function(features)
-        scores = 1 / (1 + np.exp(-scores))
+    if ranker is None:
+        scores = np.array([c["frequency"] for c in candidates], dtype=float)
+        if scores.max() > 0:
+            scores = scores / scores.max()
+    else:
+        try:
+            scores = ranker.predict_proba(features)[:, 1]
+        except Exception:
+            try:
+                raw    = ranker.decision_function(features)
+                scores = 1 / (1 + np.exp(-raw))
+            except Exception:
+                scores = np.ones(len(candidates)) * 0.5
 
-    for i, c in enumerate(candidates):
+    for i in range(len(candidates)):
         candidates[i]["score"] = float(scores[i])
 
     candidates.sort(key=lambda x: x["score"], reverse=True)
 
-    selected   = []
-    seen_texts = set()
+    selected      = []
+    seen_texts    = set()
     correct_clean = clean_text(correct_answer)
 
     for c in candidates:
@@ -258,7 +261,7 @@ def generate_distractors(article, correct_answer, ranker, n_distractors=3):
             continue
 
         if len(selected) > 0:
-            remaining = [
+            remaining  = [
                 cand for cand in candidates
                 if cand["phrase"] not in seen_texts
                 and cand["phrase"] != phrase
@@ -271,17 +274,17 @@ def generate_distractors(article, correct_answer, ranker, n_distractors=3):
         if len(selected) == n_distractors:
             break
 
-    while len(selected) < n_distractors:
-        fallbacks = [
-            "None of the above",
-            "Cannot be determined",
-            "Not mentioned in passage"
-        ]
-        for fb in fallbacks:
-            if fb not in seen_texts:
-                selected.append({"phrase": fb, "score": 0.0})
-                seen_texts.add(fb)
-                break
+    fallbacks = [
+        "None of the above",
+        "Cannot be determined",
+        "Not mentioned in passage"
+    ]
+    for fb in fallbacks:
+        if len(selected) >= n_distractors:
+            break
+        if fb not in seen_texts:
+            selected.append({"phrase": fb, "score": 0.0})
+            seen_texts.add(fb)
 
     return [c["phrase"] for c in selected[:n_distractors]]
 
