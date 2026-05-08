@@ -542,210 +542,242 @@ def screen_4(models):
     st.markdown("Model performance, latency tracking, and session export.")
     st.markdown("---")
 
+    import plotly.express as px
+
+    # ── Resolve paths robustly — try local Colab path first, then Drive ──
+    def find_csv(filename):
+        candidates = [
+            os.path.join(BASE_DIR, "data", "processed", filename),
+            f"/content/race_rc_project/data/processed/{filename}",
+            f"/content/drive/MyDrive/race_rc_project/data/processed/{filename}",
+        ]
+        for p in candidates:
+            if os.path.exists(p):
+                return p
+        return None
+
     tab1, tab2, tab3, tab4 = st.tabs([
         "📈 Model A", "🎯 Model B", "⏱️ Latency", "📋 Session Log"
     ])
 
+    # ── TAB 1: MODEL A ────────────────────────────────────────────────────
     with tab1:
-        st.subheader("Model A — Answer Verification")
+        st.subheader("Model A — Answer Verification (Session)")
         model_a_log = st.session_state.get("model_a_log", [])
 
         if model_a_log:
-            log_df  = pd.DataFrame(model_a_log)
-            total   = len(log_df)
-            correct = log_df["is_correct"].sum()
-            acc     = correct / total
-
-            c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Total Answered", total)
-            c2.metric("Correct",        int(correct))
-            c3.metric("Wrong",          int(total - correct))
-            c4.metric("Session Acc.",   f"{acc*100:.1f}%")
+            try:
+                log_df  = pd.DataFrame(model_a_log)
+                total   = len(log_df)
+                correct = int(log_df["is_correct"].sum())
+                acc     = correct / total
+                c1, c2, c3, c4 = st.columns(4)
+                c1.metric("Total Answered", total)
+                c2.metric("Correct",        correct)
+                c3.metric("Wrong",          total - correct)
+                c4.metric("Session Acc.",   f"{acc*100:.1f}%")
+            except Exception as e:
+                st.error(f"Session log error: {e}")
         else:
-            st.info("Answer questions in Screen 2 to see live metrics.")
+            st.info("Answer questions in Screen 2 to see live session metrics.")
 
         st.markdown("---")
         st.subheader("Trained Model Comparison (Test Set)")
 
-        found_results = False
-        for path in [
-            os.path.join(BASE_DIR, "data", "processed", "model_a_results.csv"),
-            "/content/drive/MyDrive/race_rc_project/data/processed/model_a_results.csv"
-        ]:
-            if os.path.exists(path):
-                df = pd.read_csv(path)
+        path_a = find_csv("model_a_results.csv")
+        if path_a:
+            try:
+                df = pd.read_csv(path_a)
                 st.dataframe(df, use_container_width=True)
-                if "macro_f1" in df.columns:
-                    import plotly.express as px
+
+                if "macro_f1" in df.columns and "model" in df.columns:
                     fig = px.bar(
                         df, x="model", y="macro_f1",
                         color="model", text="macro_f1",
-                        title="Macro F1 by Model"
+                        title="Macro F1 Score by Model",
+                        labels={"macro_f1": "Macro F1", "model": "Model"}
                     )
-                    fig.update_traces(texttemplate="%{text:.3f}", textposition="outside")
-                    fig.update_layout(showlegend=False, height=380)
+                    fig.update_traces(texttemplate="%{text:.4f}", textposition="outside")
+                    fig.update_layout(showlegend=False, height=380, yaxis_range=[0, 1])
                     st.plotly_chart(fig, use_container_width=True)
-                found_results = True
-                break
-
-        if not found_results:
-            st.warning("model_a_results.csv not found. Run training steps first.")
+                else:
+                    st.warning(f"Expected columns 'model' and 'macro_f1'. Found: {df.columns.tolist()}")
+            except Exception as e:
+                st.error(f"Error loading model_a_results.csv: {e}")
+        else:
+            st.warning("model_a_results.csv not found in data/processed/")
 
         st.markdown("---")
         st.subheader("Unsupervised Model Results")
-        found_unsup = False
-        for path in [
-            os.path.join(BASE_DIR, "data", "processed", "unsupervised_results.csv"),
-            "/content/drive/MyDrive/race_rc_project/data/processed/unsupervised_results.csv"
-        ]:
-            if os.path.exists(path):
-                st.dataframe(pd.read_csv(path), use_container_width=True)
-                found_unsup = True
-                break
 
-        if not found_unsup:
-            st.info("Unsupervised results not found.")
+        path_u = find_csv("unsupervised_results.csv")
+        if path_u:
+            try:
+                df_u = pd.read_csv(path_u)
+                st.dataframe(df_u, use_container_width=True)
 
-        # ── NLG Evaluation results (BLEU / ROUGE / METEOR) ──────────────
+                # Build a simple bar chart from value_1 column
+                if "model" in df_u.columns and "value_1" in df_u.columns:
+                    fig2 = px.bar(
+                        df_u, x="model", y="value_1",
+                        color="model", text="value_1",
+                        title="Unsupervised Models — Primary Metric",
+                        labels={"value_1": "Score", "model": "Model"}
+                    )
+                    fig2.update_traces(texttemplate="%{text:.4f}", textposition="outside")
+                    fig2.update_layout(showlegend=False, height=320)
+                    st.plotly_chart(fig2, use_container_width=True)
+            except Exception as e:
+                st.error(f"Error loading unsupervised_results.csv: {e}")
+        else:
+            st.info("unsupervised_results.csv not found.")
+
         st.markdown("---")
         st.subheader("NLG Evaluation — BLEU / ROUGE / METEOR")
-        found_nlg = False
-        for path in [
-            os.path.join(BASE_DIR, "data", "processed", "nlg_evaluation_results.csv"),
-            "/content/drive/MyDrive/race_rc_project/data/processed/nlg_evaluation_results.csv"
-        ]:
-            if os.path.exists(path):
-                nlg_df = pd.read_csv(path)
+
+        path_nlg = find_csv("nlg_evaluation_results.csv")
+        if path_nlg:
+            try:
+                nlg_df = pd.read_csv(path_nlg)
                 st.dataframe(nlg_df, use_container_width=True)
 
-                # Bar chart for BLEU / ROUGE-L / METEOR side by side
-                if "label" in nlg_df.columns:
-                    import plotly.express as px
-                    metrics_present = [
-                        c for c in ["bleu", "rouge1", "rouge2", "rougeL", "meteor"]
-                        if c in nlg_df.columns
-                    ]
-                    if metrics_present:
-                        melted = nlg_df.melt(
-                            id_vars=["label"],
-                            value_vars=metrics_present,
-                            var_name="Metric",
-                            value_name="Score"
-                        )
-                        fig = px.bar(
-                            melted, x="Metric", y="Score",
-                            color="label", barmode="group",
-                            text="Score",
-                            title="NLG Evaluation Scores (BLEU / ROUGE / METEOR)"
-                        )
-                        fig.update_traces(texttemplate="%{text:.3f}", textposition="outside")
-                        fig.update_layout(height=400, yaxis_range=[0, 1])
-                        st.plotly_chart(fig, use_container_width=True)
+                metrics_present = [
+                    c for c in ["bleu", "rouge1", "rouge2", "rougeL", "meteor"]
+                    if c in nlg_df.columns
+                ]
+                if metrics_present and "label" in nlg_df.columns:
+                    melted = nlg_df.melt(
+                        id_vars=["label"],
+                        value_vars=metrics_present,
+                        var_name="Metric",
+                        value_name="Score"
+                    )
+                    fig3 = px.bar(
+                        melted, x="Metric", y="Score",
+                        color="label", barmode="group",
+                        text="Score",
+                        title="NLG Evaluation — BLEU / ROUGE / METEOR"
+                    )
+                    fig3.update_traces(texttemplate="%{text:.3f}", textposition="outside")
+                    fig3.update_layout(height=400, yaxis_range=[0, 1])
+                    st.plotly_chart(fig3, use_container_width=True)
 
                 st.caption(
                     "Low scores (0.05–0.25) are expected for classical ML template generation. "
-                    "Neural models achieve 0.3–0.6. See report for discussion."
+                    "Neural models achieve 0.3–0.6. See report for full discussion."
                 )
-                found_nlg = True
-                break
-
-        if not found_nlg:
+            except Exception as e:
+                st.error(f"Error loading NLG results: {e}")
+        else:
             st.info(
                 "NLG evaluation not run yet. "
-                "Run src/nlg_evaluation.py to generate BLEU/ROUGE/METEOR scores."
+                "Run the NLG evaluation cell in colab_setup.ipynb to generate BLEU/ROUGE/METEOR scores."
             )
 
+    # ── TAB 2: MODEL B ────────────────────────────────────────────────────
     with tab2:
         st.subheader("Model B — Distractor & Hint Generation")
         c1, c2 = st.columns(2)
 
         with c1:
-            st.markdown("**Distractor Ranker**")
-            found_dist = False
-            for path in [
-                os.path.join(BASE_DIR, "data", "processed", "model_b_distractor_results.csv"),
-                "/content/drive/MyDrive/race_rc_project/data/processed/model_b_distractor_results.csv"
-            ]:
-                if os.path.exists(path):
-                    df = pd.read_csv(path)
-                    for _, row in df.iterrows():
-                        st.metric("Accuracy",  f"{row.get('accuracy',  0):.4f}")
-                        st.metric("Precision", f"{row.get('precision', 0):.4f}")
-                        st.metric("Recall",    f"{row.get('recall',    0):.4f}")
-                        st.metric("F1 Score",  f"{row.get('f1',        0):.4f}")
-                    found_dist = True
-                    break
-            if not found_dist:
+            st.markdown("#### Distractor Ranker")
+            path_d = find_csv("model_b_distractor_results.csv")
+            if path_d:
+                try:
+                    df_d = pd.read_csv(path_d)
+                    for _, row in df_d.iterrows():
+                        st.metric("Accuracy",  f"{float(row.get('accuracy',  0)):.4f}")
+                        st.metric("Precision", f"{float(row.get('precision', 0)):.4f}")
+                        st.metric("Recall",    f"{float(row.get('recall',    0)):.4f}")
+                        st.metric("F1 Score",  f"{float(row.get('f1',        0)):.4f}")
+                except Exception as e:
+                    st.error(f"Error: {e}")
+            else:
                 st.info("Run distractor training to see metrics.")
 
         with c2:
-            st.markdown("**Hint Ranker**")
-            found_hint = False
-            for path in [
-                os.path.join(BASE_DIR, "data", "processed", "model_b_hint_results.csv"),
-                "/content/drive/MyDrive/race_rc_project/data/processed/model_b_hint_results.csv"
-            ]:
-                if os.path.exists(path):
-                    df = pd.read_csv(path)
-                    for _, row in df.iterrows():
-                        st.metric("R² Score", f"{row.get('value', 0):.4f}")
+            st.markdown("#### Hint Ranker")
+            path_h = find_csv("model_b_hint_results.csv")
+            if path_h:
+                try:
+                    df_h = pd.read_csv(path_h)
+                    for _, row in df_h.iterrows():
+                        r2 = float(row.get("value", 0))
+                        st.metric("R² Score", f"{r2:.4f}")
+                        if r2 < 0:
+                            st.warning(
+                                "R² is negative — model performs worse than predicting "
+                                "the mean. Retrain with sample_size=3000 to improve."
+                            )
+                        elif r2 < 0.1:
+                            st.caption("Low R² is expected for classical ML sentence ranking.")
+                        else:
+                            st.success("R² is acceptable for classical ML.")
                     st.caption("R²=1.0 is perfect. R²=0.0 = baseline mean prediction.")
-                    found_hint = True
-                    break
-            if not found_hint:
+                except Exception as e:
+                    st.error(f"Error: {e}")
+            else:
                 st.info("Run hint training to see metrics.")
 
         if st.session_state.get("model_b_log"):
             st.markdown("---")
             st.subheader("Session Hint Usage")
-            st.dataframe(
-                pd.DataFrame(st.session_state.model_b_log),
-                use_container_width=True
-            )
+            try:
+                st.dataframe(
+                    pd.DataFrame(st.session_state.model_b_log),
+                    use_container_width=True
+                )
+            except Exception as e:
+                st.error(f"Error rendering hint log: {e}")
 
+    # ── TAB 3: LATENCY ────────────────────────────────────────────────────
     with tab3:
         st.subheader("Inference Latency")
         session_log = st.session_state.get("session_log", [])
 
         if session_log:
-            log_df  = pd.DataFrame(session_log)
-            avg_lat = log_df["latency_sec"].mean()
-            max_lat = log_df["latency_sec"].max()
-            min_lat = log_df["latency_sec"].min()
+            try:
+                log_df  = pd.DataFrame(session_log)
+                avg_lat = log_df["latency_sec"].mean()
+                max_lat = log_df["latency_sec"].max()
+                min_lat = log_df["latency_sec"].min()
 
-            c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Total Inferences", len(log_df))
-            c2.metric("Avg Latency",      f"{avg_lat:.2f}s")
-            c3.metric("Max Latency",      f"{max_lat:.2f}s")
-            c4.metric("Min Latency",      f"{min_lat:.2f}s")
+                c1, c2, c3, c4 = st.columns(4)
+                c1.metric("Total Inferences", len(log_df))
+                c2.metric("Avg Latency",      f"{avg_lat:.2f}s")
+                c3.metric("Max Latency",      f"{max_lat:.2f}s")
+                c4.metric("Min Latency",      f"{min_lat:.2f}s")
 
-            if max_lat < 10:
-                st.success("✅ All inferences under 10 second requirement.")
-            else:
-                st.warning("⚠️ Some inferences exceeded 10s limit.")
+                if max_lat < 10:
+                    st.success("✅ All inferences under 10 second requirement.")
+                else:
+                    st.warning("⚠️ Some inferences exceeded 10s limit.")
 
-            import plotly.express as px
-            log_df["#"] = range(1, len(log_df) + 1)
-            fig = px.line(
-                log_df, x="#", y="latency_sec",
-                title="Latency per Inference",
-                labels={"#": "Inference #", "latency_sec": "Seconds"},
-                markers=True
-            )
-            fig.add_hline(
-                y=10, line_dash="dash",
-                line_color="red",
-                annotation_text="10s limit"
-            )
-            fig.update_layout(height=350)
-            st.plotly_chart(fig, use_container_width=True)
-            st.dataframe(
-                log_df[["#", "latency_sec", "article_words", "question"]],
-                use_container_width=True
-            )
+                log_df["#"] = range(1, len(log_df) + 1)
+                fig = px.line(
+                    log_df, x="#", y="latency_sec",
+                    title="Latency per Inference",
+                    labels={"#": "Inference #", "latency_sec": "Seconds"},
+                    markers=True
+                )
+                fig.add_hline(
+                    y=10, line_dash="dash",
+                    line_color="red",
+                    annotation_text="10s limit"
+                )
+                fig.update_layout(height=350)
+                st.plotly_chart(fig, use_container_width=True)
+
+                st.dataframe(
+                    log_df[["#", "latency_sec", "article_words", "question"]],
+                    use_container_width=True
+                )
+            except Exception as e:
+                st.error(f"Latency chart error: {e}")
         else:
-            st.info("Generate quizzes in Screen 1 to track latency.")
+            st.info("Generate quizzes in Screen 1 to track latency here.")
 
+    # ── TAB 4: SESSION LOG ────────────────────────────────────────────────
     with tab4:
         st.subheader("Full Session Log & Export")
 
@@ -760,15 +792,18 @@ def screen_4(models):
 
         st.markdown("---")
 
-        if s_log:
-            st.subheader("Inference Log")
-            st.dataframe(pd.DataFrame(s_log), use_container_width=True)
-        if a_log:
-            st.subheader("Answer Verification Log")
-            st.dataframe(pd.DataFrame(a_log), use_container_width=True)
-        if b_log:
-            st.subheader("Hint Usage Log")
-            st.dataframe(pd.DataFrame(b_log), use_container_width=True)
+        try:
+            if s_log:
+                st.subheader("Inference Log")
+                st.dataframe(pd.DataFrame(s_log), use_container_width=True)
+            if a_log:
+                st.subheader("Answer Verification Log")
+                st.dataframe(pd.DataFrame(a_log), use_container_width=True)
+            if b_log:
+                st.subheader("Hint Usage Log")
+                st.dataframe(pd.DataFrame(b_log), use_container_width=True)
+        except Exception as e:
+            st.error(f"Log display error: {e}")
 
         st.markdown("---")
         st.subheader("Export")
@@ -788,17 +823,21 @@ def screen_4(models):
             export_rows.append(r)
 
         if export_rows:
-            csv_data = pd.DataFrame(export_rows).to_csv(index=False)
-            st.download_button(
-                "⬇️ Download Session CSV",
-                data=csv_data,
-                file_name="quiz_session_results.csv",
-                mime="text/csv",
-                use_container_width=True
-            )
+            try:
+                csv_data = pd.DataFrame(export_rows).to_csv(index=False)
+                st.download_button(
+                    "⬇️ Download Session CSV",
+                    data=csv_data,
+                    file_name="quiz_session_results.csv",
+                    mime="text/csv",
+                    use_container_width=True
+                )
+            except Exception as e:
+                st.error(f"Export error: {e}")
         else:
-            st.info("Use the app to generate data, then export.")
+            st.info("Use the app to generate data, then export here.")
 
+        st.markdown("---")
         if st.button("🗑️ Clear All Session Data", use_container_width=True):
             st.session_state.session_log = []
             st.session_state.model_a_log = []
