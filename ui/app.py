@@ -3,6 +3,7 @@ import os
 import sys
 import time
 import pandas as pd
+import plotly.express as px
 
 st.set_page_config(
     page_title="Reading Comprehension Quiz System",
@@ -542,7 +543,7 @@ def screen_4(models):
     st.markdown("Model performance, latency tracking, and session export.")
     st.markdown("---")
 
-    import plotly.express as px
+    
 
     # ── Resolve paths robustly — try local Colab path first, then Drive ──
     def find_csv(filename):
