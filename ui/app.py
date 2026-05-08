@@ -19,7 +19,8 @@ from components.inference_helper import (
     load_all_models,
     run_full_inference,
     verify_answer,
-    load_random_race_sample
+    load_random_race_sample,
+    get_default_article
 )
 
 
@@ -30,23 +31,33 @@ def get_models():
 
 
 def init_session_state():
+    default_sample = get_default_article()
     defaults = {
-        "screen":        1,
-        "article":       "",
-        "question":      "",
-        "options":       {},
-        "correct_key":   "",
-        "hints":         [],
-        "hints_shown":   [],
-        "user_answer":   None,
-        "checked":       False,
-        "result":        None,
-        "confidence":    0.0,
-        "latency":       0.0,
-        "session_log":   [],
-        "race_sample":   None,
-        "model_a_log":   [],
-        "model_b_log":   []
+        "screen":       1,
+        "article":      "",
+        "question":     default_sample["question"],
+        "options":      {
+            "A": default_sample["A"],
+            "B": default_sample["B"],
+            "C": default_sample["C"],
+            "D": default_sample["D"]
+        },
+        "correct_key":  default_sample["answer"],
+        "hints": [
+            "Hint 1 (General): Think about what the passage says about natural processes on Earth.",
+            "Hint 2 (Specific): The passage mentions a specific percentage related to oxygen production.",
+            "Hint 3 (Near Answer): Look for the sentence that directly states what fraction of oxygen the Amazon produces."
+        ],
+        "hints_shown":  [],
+        "user_answer":  None,
+        "checked":      False,
+        "result":       None,
+        "confidence":   0.0,
+        "latency":      0.0,
+        "session_log":  [],
+        "model_a_log":  [],
+        "model_b_log":  [],
+        "race_sample":  None
     }
     for key, val in defaults.items():
         if key not in st.session_state:
@@ -56,72 +67,125 @@ def init_session_state():
 def show_sidebar(models, errors):
     with st.sidebar:
         st.title("📚 Quiz System")
+        st.caption("AI-Powered Reading Comprehension")
         st.markdown("---")
 
-        st.subheader("Navigation")
-        screens = {
+        st.subheader("🗺️ Navigation")
+        nav_items = {
             "📝 1. Article Input": 1,
             "❓ 2. Quiz View":     2,
             "💡 3. Hint Panel":    3,
             "📊 4. Analytics":     4
         }
-        for label, num in screens.items():
-            if st.button(label, use_container_width=True):
+        for label, num in nav_items.items():
+            active = "→ " if st.session_state.screen == num else "   "
+            if st.button(f"{active}{label}", use_container_width=True):
                 st.session_state.screen = num
                 st.rerun()
 
         st.markdown("---")
-        st.subheader("Model Status")
-        key_models = ["vectorizer", "lr", "svm", "nb", "dist_ranker", "hint_ranker"]
-        for name in key_models:
-            status = "✅" if models.get(name) is not None else "❌"
-            st.write(f"{status} {name}")
+        st.subheader("🤖 Model Status")
+        status_map = {
+            "vectorizer":  "OHE Vectorizer",
+            "lr":          "Logistic Regression",
+            "svm":         "SVM",
+            "nb":          "Naive Bayes",
+            "dist_ranker": "Distractor Ranker",
+            "hint_ranker": "Hint Ranker"
+        }
+        all_ok = True
+        for key, label in status_map.items():
+            if models.get(key) is not None:
+                st.markdown(f"✅ {label}")
+            else:
+                st.markdown(f"❌ {label}")
+                all_ok = False
+
+        if all_ok:
+            st.success("All models loaded.")
+        else:
+            st.warning("Some models missing.")
 
         if errors:
-            with st.expander("⚠️ Warnings"):
+            with st.expander("⚠️ Load Warnings"):
                 for e in errors:
-                    st.warning(e)
+                    st.caption(e)
+
+        st.markdown("---")
+        st.caption("FAST-NUCES AI Project — Spring 2026")
+        st.caption("Classical ML | One-Hot Encoding")
 
 
 def screen_1(models):
     st.title("📝 Step 1 — Enter a Reading Passage")
-    st.markdown("Paste a passage below, upload a .txt file, or load a random RACE sample.")
+    st.markdown("Paste a passage, upload a .txt file, or load a random RACE sample.")
     st.markdown("---")
 
     col1, col2 = st.columns([3, 1])
 
     with col2:
-        st.subheader("Quick Load")
+        st.subheader("Quick Options")
+
         if st.button("🎲 Random RACE Sample", use_container_width=True):
-            with st.spinner("Loading..."):
+            with st.spinner("Loading random sample..."):
                 sample, err = load_random_race_sample(BASE_DIR)
                 if sample:
                     st.session_state.article     = sample["article"]
                     st.session_state.race_sample = sample
-                    st.success("Sample loaded.")
+                    st.success("✅ Sample loaded.")
                 else:
-                    st.error("Could not load. Check data/raw/train.csv")
+                    st.error("Could not load sample. Is train.csv in data/raw/?")
+
+        if st.button("📄 Load Example Article", use_container_width=True):
+            default = get_default_article()
+            st.session_state.article     = default["article"]
+            st.session_state.race_sample = None
+            st.success("✅ Example article loaded.")
 
         st.markdown("---")
-        uploaded = st.file_uploader("Upload .txt", type=["txt"])
+        uploaded = st.file_uploader(
+            "Upload .txt file",
+            type=["txt"],
+            help="Plain text file with your reading passage."
+        )
         if uploaded:
-            content = uploaded.read().decode("utf-8")
-            st.session_state.article = content
-            st.success(f"Loaded — {len(content.split())} words.")
+            try:
+                content = uploaded.read().decode("utf-8")
+                st.session_state.article     = content
+                st.session_state.race_sample = None
+                st.success(f"✅ Loaded — {len(content.split())} words.")
+            except Exception as e:
+                st.error(f"Could not read file: {str(e)}")
+
+        st.markdown("---")
+        st.subheader("ℹ️ Tips")
+        st.info(
+            "• Use 50–500 words for best results\n"
+            "• English text only\n"
+            "• The system uses classical ML (no neural networks)"
+        )
 
     with col1:
         article_input = st.text_area(
             "Reading Passage",
             value=st.session_state.article,
             height=350,
-            placeholder="Paste your reading passage here..."
+            placeholder="Paste your reading passage here...",
+            help="Enter an English reading passage. The system will generate a multiple-choice question."
         )
 
         word_count = len(article_input.split()) if article_input.strip() else 0
-        st.caption(f"Word count: {word_count}")
 
-        if 0 < word_count < 20:
-            st.warning("Passage is very short. Use at least 50 words for best results.")
+        wc_col, _ = st.columns([1, 3])
+        with wc_col:
+            if word_count == 0:
+                st.caption("📝 Word count: 0")
+            elif word_count < 20:
+                st.caption(f"⚠️ Word count: {word_count} (too short)")
+            elif word_count > 800:
+                st.caption(f"⚠️ Word count: {word_count} (very long — may be slow)")
+            else:
+                st.caption(f"✅ Word count: {word_count}")
 
         st.markdown("---")
         sub_col, clr_col = st.columns([2, 1])
@@ -140,40 +204,71 @@ def screen_1(models):
                 st.session_state.race_sample = None
                 st.rerun()
 
+        if word_count < 5 and word_count > 0:
+            st.error("❌ Passage too short. Please enter at least 5 words.")
+
         if submit:
             if not article_input.strip():
-                st.error("Please enter a reading passage.")
+                st.error("❌ Please enter a reading passage before submitting.")
+            elif word_count < 5:
+                st.error("❌ Passage is too short. Please enter at least 5 words.")
             else:
                 st.session_state.article = article_input
-                with st.spinner("Generating question, options, and hints..."):
-                    results = run_full_inference(article_input, models)
+                race_sample = st.session_state.race_sample
+
+                with st.spinner("⏳ Generating question, options, and hints... This may take a few seconds."):
+                    start_time = time.time()
+                    results    = run_full_inference(article_input, models)
+                    elapsed    = time.time() - start_time
 
                 if results.get("error"):
-                    st.error(f"Inference error: {results['error']}")
+                    st.error(f"❌ Generation failed: {results['error']}")
+                    st.warning("Make sure all model files are loaded (check sidebar).")
+                    st.info("You can still use Screen 2 with the default example question.")
                 else:
-                    st.session_state.question    = results["question"]
-                    st.session_state.options     = results["options"]
-                    st.session_state.correct_key = results["correct_key"]
+                    # ── FIX: if this was a RACE sample, use the ORIGINAL question
+                    # and options instead of the ML-generated ones.
+                    # Only hints come from inference (RACE has no reference hints).
+                    if race_sample is not None:
+                        st.session_state.question    = race_sample["question"]
+                        st.session_state.options     = {
+                            "A": race_sample["A"],
+                            "B": race_sample["B"],
+                            "C": race_sample["C"],
+                            "D": race_sample["D"]
+                        }
+                        st.session_state.correct_key = race_sample["answer"]
+                    else:
+                        # Custom pasted text — use ML-generated question
+                        st.session_state.question    = results["question"]
+                        st.session_state.options     = results["options"]
+                        st.session_state.correct_key = results["correct_key"]
+
+                    # Hints always come from inference (generated from article)
                     st.session_state.hints       = results["hints"]
                     st.session_state.hints_shown = []
                     st.session_state.user_answer = None
                     st.session_state.checked     = False
                     st.session_state.result      = None
                     st.session_state.confidence  = 0.0
-                    st.session_state.latency     = results["latency"]
+                    st.session_state.latency     = elapsed
 
                     st.session_state.session_log.append({
                         "article_words": word_count,
-                        "question":      results["question"][:80],
-                        "latency_sec":   round(results["latency"], 3)
+                        "question":      st.session_state.question[:80],
+                        "latency_sec":   round(elapsed, 3)
                     })
 
-                    st.success(f"Quiz ready in {results['latency']:.2f}s.")
+                    if elapsed < 10:
+                        st.success(f"✅ Quiz generated in {elapsed:.2f}s.")
+                    else:
+                        st.warning(f"⚠️ Quiz generated in {elapsed:.2f}s (above 10s target).")
+
                     st.session_state.screen = 2
                     st.rerun()
 
     if st.session_state.race_sample:
-        with st.expander("📋 RACE Sample — Original Q&A"):
+        with st.expander("📋 RACE Original Q&A (for comparison)"):
             s = st.session_state.race_sample
             st.write("**Question:**", s["question"])
             for k in ["A","B","C","D"]:
@@ -186,34 +281,34 @@ def screen_2(models):
     st.markdown("---")
 
     if not st.session_state.question:
-        st.warning("No question generated yet.")
+        st.warning("⚠️ No question available.")
         st.info("Go to Screen 1 to enter a passage and generate a quiz.")
-        if st.button("← Go to Article Input"):
+        if st.button("← Go to Screen 1"):
             st.session_state.screen = 1
             st.rerun()
         return
 
     with st.expander("📄 Reading Passage", expanded=False):
-        st.write(st.session_state.article[:1000] +
-                 ("..." if len(st.session_state.article) > 1000 else ""))
+        passage = st.session_state.article
+        if passage:
+            st.write(passage[:1000] + ("..." if len(passage) > 1000 else ""))
+        else:
+            st.info("Using default example article.")
 
     st.markdown("---")
     st.subheader("Question")
     st.markdown(f"### {st.session_state.question}")
     st.markdown("---")
 
-    st.subheader("Choose Your Answer")
+    st.subheader("Select Your Answer")
 
-    options      = st.session_state.options
-    option_keys  = ["A", "B", "C", "D"]
-    option_labels = [
-        f"**{k}:** {options.get(k, '')}" for k in option_keys
-    ]
+    options     = st.session_state.options
+    option_keys = ["A","B","C","D"]
 
     user_choice = st.radio(
-        "Select one option:",
+        "Choose one:",
         option_keys,
-        format_func=lambda k: f"{k}:  {options.get(k, '')}",
+        format_func=lambda k: f"  {k}:  {options.get(k, 'N/A')}",
         index=None,
         key="quiz_radio"
     )
@@ -222,578 +317,509 @@ def screen_2(models):
         st.session_state.user_answer = user_choice
 
     st.markdown("---")
+    c1, c2, c3 = st.columns([2, 2, 1])
 
-    col_check, col_hint, col_back = st.columns([2, 2, 1])
-
-    with col_check:
-        check_clicked = st.button(
+    with c1:
+        check_btn = st.button(
             "✅ Check Answer",
             type="primary",
             use_container_width=True,
             disabled=(st.session_state.user_answer is None)
         )
 
-    with col_hint:
-        if st.button("💡 Need a Hint?", use_container_width=True):
+    with c2:
+        if st.button("💡 Get a Hint", use_container_width=True):
             st.session_state.screen = 3
             st.rerun()
 
-    with col_back:
+    with c3:
         if st.button("← Back", use_container_width=True):
             st.session_state.screen = 1
             st.rerun()
 
-    if check_clicked and st.session_state.user_answer:
+    if st.session_state.user_answer is None:
+        st.caption("👆 Select an option above to enable Check Answer.")
+
+    if check_btn and st.session_state.user_answer:
         selected_key    = st.session_state.user_answer
         selected_option = options.get(selected_key, "")
         correct_key     = st.session_state.correct_key
         correct_option  = options.get(correct_key, "")
 
-        with st.spinner("Verifying answer..."):
+        with st.spinner("🔍 Verifying answer with ensemble model..."):
+            article  = st.session_state.article or get_default_article()["article"]
+            question = st.session_state.question
             pred, confidence, latency = verify_answer(
-                st.session_state.article,
-                st.session_state.question,
-                selected_option,
-                models
+                article, question, selected_option, models
             )
 
         is_correct = (selected_key == correct_key)
-
         st.session_state.checked    = True
         st.session_state.result     = is_correct
         st.session_state.confidence = confidence
 
         st.session_state.model_a_log.append({
-            "question":      st.session_state.question[:60],
-            "selected":      selected_key,
-            "correct":       correct_key,
-            "is_correct":    is_correct,
-            "confidence":    round(confidence, 4),
-            "latency_sec":   round(latency, 3)
+            "question":    question[:60],
+            "selected":    selected_key,
+            "correct":     correct_key,
+            "is_correct":  is_correct,
+            "confidence":  round(confidence, 4),
+            "latency_sec": round(latency, 3)
         })
 
     if st.session_state.checked:
         st.markdown("---")
         st.subheader("Result")
-
         is_correct  = st.session_state.result
         confidence  = st.session_state.confidence
         correct_key = st.session_state.correct_key
 
         if is_correct:
-            st.success("🎉 Correct! Well done!")
             st.markdown(
-                f"<div style='background-color:#d4edda;padding:20px;"
-                f"border-radius:10px;border-left:5px solid #28a745'>"
-                f"<h3 style='color:#155724'>✅ Your answer is CORRECT</h3>"
-                f"<p style='color:#155724'>You selected: <strong>{st.session_state.user_answer}</strong> — "
-                f"{st.session_state.options.get(st.session_state.user_answer, '')}</p>"
+                f"<div style='background:#d4edda;padding:20px;border-radius:10px;"
+                f"border-left:6px solid #28a745'>"
+                f"<h3 style='color:#155724'>🎉 CORRECT!</h3>"
+                f"<p style='color:#155724'>You selected <strong>{st.session_state.user_answer}</strong>: "
+                f"{options.get(st.session_state.user_answer,'')}</p>"
                 f"<p style='color:#155724'>Model confidence: <strong>{confidence*100:.1f}%</strong></p>"
-                f"</div>",
-                unsafe_allow_html=True
+                f"</div>", unsafe_allow_html=True
             )
         else:
-            st.error("❌ Incorrect. Try the hints for guidance.")
             st.markdown(
-                f"<div style='background-color:#f8d7da;padding:20px;"
-                f"border-radius:10px;border-left:5px solid #dc3545'>"
-                f"<h3 style='color:#721c24'>❌ Your answer is INCORRECT</h3>"
-                f"<p style='color:#721c24'>You selected: <strong>{st.session_state.user_answer}</strong> — "
-                f"{st.session_state.options.get(st.session_state.user_answer, '')}</p>"
+                f"<div style='background:#f8d7da;padding:20px;border-radius:10px;"
+                f"border-left:6px solid #dc3545'>"
+                f"<h3 style='color:#721c24'>❌ INCORRECT</h3>"
+                f"<p style='color:#721c24'>You selected <strong>{st.session_state.user_answer}</strong>: "
+                f"{options.get(st.session_state.user_answer,'')}</p>"
                 f"<p style='color:#721c24'>Model confidence it was wrong: <strong>{(1-confidence)*100:.1f}%</strong></p>"
-                f"</div>",
+                f"</div>", unsafe_allow_html=True
+            )
+
+        st.markdown("---")
+        st.subheader("All Options")
+        for k in option_keys:
+            text = options.get(k, "")
+            if k == correct_key:
+                bg, icon, note = "#d4edda", "✅", " ← Correct Answer"
+            elif k == st.session_state.user_answer and not is_correct:
+                bg, icon, note = "#f8d7da", "❌", " ← Your Choice"
+            else:
+                bg, icon, note = "#f8f9fa", "  ", ""
+            st.markdown(
+                f"<div style='background:{bg};padding:10px;border-radius:6px;margin:4px 0'>"
+                f"{icon} <strong>{k}:</strong> {text}<em>{note}</em></div>",
                 unsafe_allow_html=True
             )
 
         st.markdown("---")
-
-        st.subheader("All Options")
-        for k in ["A","B","C","D"]:
-            opt_text = options.get(k, "")
-            if k == correct_key:
-                st.markdown(
-                    f"<div style='background:#d4edda;padding:10px;"
-                    f"border-radius:6px;margin:4px 0'>"
-                    f"✅ <strong>{k}:</strong> {opt_text} <em>(Correct Answer)</em></div>",
-                    unsafe_allow_html=True
-                )
-            elif k == st.session_state.user_answer and not is_correct:
-                st.markdown(
-                    f"<div style='background:#f8d7da;padding:10px;"
-                    f"border-radius:6px;margin:4px 0'>"
-                    f"❌ <strong>{k}:</strong> {opt_text} <em>(Your Choice)</em></div>",
-                    unsafe_allow_html=True
-                )
-            else:
-                st.markdown(
-                    f"<div style='background:#f8f9fa;padding:10px;"
-                    f"border-radius:6px;margin:4px 0'>"
-                    f"&nbsp;&nbsp; <strong>{k}:</strong> {opt_text}</div>",
-                    unsafe_allow_html=True
-                )
-
-        st.markdown("---")
-        next_col, hint_col = st.columns(2)
-
-        with next_col:
+        col_hint, col_new = st.columns(2)
+        with col_hint:
             if st.button("💡 View Hints", use_container_width=True):
                 st.session_state.screen = 3
                 st.rerun()
-
-        with hint_col:
-            if st.button("🔄 Try New Article", use_container_width=True):
+        with col_new:
+            if st.button("🔄 New Article", use_container_width=True):
                 st.session_state.screen = 1
                 st.rerun()
 
 
 def screen_3(models):
     st.title("💡 Step 3 — Hints")
-    st.markdown("Use hints to guide yourself toward the answer.")
+    st.markdown("Hints are revealed one at a time. Use all three to unlock the answer.")
     st.markdown("---")
 
     if not st.session_state.question:
-        st.warning("No quiz loaded yet.")
-        st.info("Go to Screen 1 to enter a passage and generate a quiz first.")
-        if st.button("← Go to Article Input"):
+        st.warning("⚠️ No quiz loaded.")
+        st.info("Go to Screen 1 first.")
+        if st.button("← Go to Screen 1"):
             st.session_state.screen = 1
             st.rerun()
         return
 
-    with st.expander("❓ View Question", expanded=True):
+    with st.expander("❓ Current Question", expanded=True):
         st.markdown(f"**{st.session_state.question}**")
         st.markdown("---")
-        options = st.session_state.options
         for k in ["A","B","C","D"]:
-            st.write(f"**{k}:** {options.get(k,'')}")
+            st.write(f"**{k}:** {st.session_state.options.get(k,'')}")
 
     st.markdown("---")
     st.subheader("Graduated Hints")
-    st.caption("Hints are revealed one at a time. Each hint is more specific than the last.")
 
-    hints         = st.session_state.hints
-    hints_shown   = st.session_state.hints_shown
-    n_hints_shown = len(hints_shown)
+    hints       = st.session_state.hints
+    hints_shown = st.session_state.hints_shown
+    n_shown     = len(hints_shown)
 
-    hint_labels = [
-        "Hint 1 — General Clue",
-        "Hint 2 — More Specific",
-        "Hint 3 — Near Answer"
-    ]
-
-    hint_colors = [
-        "#fff3cd",
-        "#cce5ff",
-        "#d4edda"
-    ]
-
-    hint_icons = ["🔵", "🟡", "🟢"]
+    labels = ["Hint 1 — General Clue", "Hint 2 — More Specific", "Hint 3 — Near Answer"]
+    colors = ["#fff3cd", "#cce5ff", "#d4edda"]
+    icons  = ["🔵", "🟡", "🟢"]
 
     for i in range(3):
-        if i < n_hints_shown:
-            hint_text = hints[i] if i < len(hints) else f"Hint {i+1}: Read the passage carefully."
-            clean_hint = hint_text.replace(f"Hint {i+1} (General): ", "")
-            clean_hint = clean_hint.replace(f"Hint {i+1} (Specific): ", "")
-            clean_hint = clean_hint.replace(f"Hint {i+1} (Near Answer): ", "")
-            clean_hint = clean_hint.replace("Hint 1 (General): ", "")
-            clean_hint = clean_hint.replace("Hint 2 (Specific): ", "")
-            clean_hint = clean_hint.replace("Hint 3 (Near Answer): ", "")
-
+        if i < n_shown:
+            raw = hints[i] if i < len(hints) else f"Hint {i+1}: Read the passage carefully."
+            for prefix in [
+                "Hint 1 (General): ", "Hint 2 (Specific): ",
+                "Hint 3 (Near Answer): ", "Hint 1: ", "Hint 2: ", "Hint 3: "
+            ]:
+                raw = raw.replace(prefix, "")
             st.markdown(
-                f"<div style='background:{hint_colors[i]};padding:15px;"
-                f"border-radius:8px;margin:8px 0;"
-                f"border-left:5px solid #6c757d'>"
-                f"<strong>{hint_icons[i]} {hint_labels[i]}</strong><br><br>"
-                f"{clean_hint[:250]}"
-                f"</div>",
+                f"<div style='background:{colors[i]};padding:15px;border-radius:8px;"
+                f"margin:8px 0;border-left:5px solid #6c757d'>"
+                f"<strong>{icons[i]} {labels[i]}</strong><br><br>{raw[:250]}</div>",
                 unsafe_allow_html=True
             )
         else:
             st.markdown(
-                f"<div style='background:#f8f9fa;padding:15px;"
-                f"border-radius:8px;margin:8px 0;"
-                f"border:2px dashed #dee2e6;color:#adb5bd'>"
-                f"🔒 {hint_labels[i]} — not yet revealed"
-                f"</div>",
+                f"<div style='background:#f8f9fa;padding:15px;border-radius:8px;"
+                f"margin:8px 0;border:2px dashed #dee2e6;color:#adb5bd'>"
+                f"🔒 {labels[i]} — not yet revealed</div>",
                 unsafe_allow_html=True
             )
 
     st.markdown("---")
+    b1, b2, b3 = st.columns(3)
 
-    btn_col1, btn_col2, btn_col3 = st.columns(3)
-
-    with btn_col1:
-        if n_hints_shown < 3:
-            next_hint_num = n_hints_shown + 1
-            if st.button(
-                f"💡 Show Hint {next_hint_num}",
-                type="primary",
-                use_container_width=True
-            ):
-                st.session_state.hints_shown.append(f"Hint {next_hint_num}")
+    with b1:
+        if n_shown < 3:
+            if st.button(f"💡 Show Hint {n_shown+1}", type="primary", use_container_width=True):
+                st.session_state.hints_shown.append(f"Hint {n_shown+1}")
                 st.rerun()
         else:
-            st.success("All hints revealed.")
+            st.success("✅ All hints revealed.")
 
-    with btn_col2:
+    with b2:
         if st.button("← Back to Quiz", use_container_width=True):
             st.session_state.screen = 2
             st.rerun()
 
-    with btn_col3:
+    with b3:
         if st.button("🔄 New Article", use_container_width=True):
             st.session_state.screen = 1
             st.rerun()
 
     st.markdown("---")
 
+    sys_src = os.path.join(BASE_DIR, "src")
+    if sys_src not in sys.path:
+        sys.path.insert(0, sys_src)
+
     from hint_generator import check_reveal_answer_allowed
-    reveal_allowed = check_reveal_answer_allowed(st.session_state.hints_shown)
+    reveal_ok = check_reveal_answer_allowed(hints_shown)
 
-    if reveal_allowed:
-        st.subheader("Reveal Answer")
-        st.warning("You have used all hints. You may now reveal the correct answer.")
+    progress = n_shown / 3
+    st.progress(progress)
+    st.caption(
+        f"{n_shown}/3 hints shown — "
+        f"{'🔓 Reveal Answer unlocked!' if reveal_ok else f'🔒 Use {3-n_shown} more hint(s) to unlock Reveal Answer'}"
+    )
 
-        if st.button(
-            "🔓 Reveal Correct Answer",
-            type="primary",
-            use_container_width=True
-        ):
-            correct_key    = st.session_state.correct_key
-            correct_option = st.session_state.options.get(correct_key, "")
+    if reveal_ok:
+        st.markdown("---")
+        st.subheader("🔓 Reveal Answer")
+        st.warning("You have seen all hints. You may now reveal the correct answer.")
 
+        if st.button("🔓 Reveal Correct Answer", type="primary", use_container_width=True):
+            ck  = st.session_state.correct_key
+            opt = st.session_state.options.get(ck, "")
             st.markdown(
-                f"<div style='background:#d4edda;padding:20px;"
-                f"border-radius:10px;border-left:5px solid #28a745'>"
+                f"<div style='background:#d4edda;padding:20px;border-radius:10px;"
+                f"border-left:6px solid #28a745'>"
                 f"<h3 style='color:#155724'>✅ Correct Answer</h3>"
-                f"<p style='color:#155724;font-size:18px'>"
-                f"<strong>{correct_key}:</strong> {correct_option}</p>"
-                f"</div>",
-                unsafe_allow_html=True
+                f"<p style='color:#155724;font-size:18px'><strong>{ck}:</strong> {opt}</p>"
+                f"</div>", unsafe_allow_html=True
             )
-
             st.session_state.model_b_log.append({
-                "question":      st.session_state.question[:60],
-                "hints_used":    3,
-                "correct_key":   correct_key,
+                "question":        st.session_state.question[:60],
+                "hints_used":      3,
+                "correct_key":     ck,
                 "answer_revealed": True
             })
     else:
-        remaining = 3 - n_hints_shown
-        st.info(
-            f"🔒 Reveal Answer is locked. "
-            f"Use {remaining} more hint{'s' if remaining > 1 else ''} to unlock it."
-        )
-
-    st.markdown("---")
-    st.subheader("Hint Progress")
-
-    progress_val = n_hints_shown / 3
-    st.progress(progress_val)
-    st.caption(f"{n_hints_shown}/3 hints revealed — "
-               f"{'Reveal Answer unlocked ✅' if reveal_allowed else 'Keep going to unlock Reveal Answer 🔒'}")
+        st.info(f"🔒 Reveal Answer locked — use {3-n_shown} more hint(s).")
 
 
 def screen_4(models):
     st.title("📊 Step 4 — Analytics Dashboard")
-    st.markdown("Live session metrics, model performance, and latency tracking.")
+    st.markdown("Model performance, latency tracking, and session export.")
     st.markdown("---")
 
     tab1, tab2, tab3, tab4 = st.tabs([
-        "📈 Model A Metrics",
-        "🎯 Model B Metrics",
-        "⏱️ Latency",
-        "📋 Session Log"
+        "📈 Model A", "🎯 Model B", "⏱️ Latency", "📋 Session Log"
     ])
 
     with tab1:
-        st.subheader("Model A — Answer Verification Performance")
-
+        st.subheader("Model A — Answer Verification")
         model_a_log = st.session_state.get("model_a_log", [])
 
-        if len(model_a_log) == 0:
-            st.info("No answer verifications yet. Answer some questions in Screen 2 first.")
+        if model_a_log:
+            log_df  = pd.DataFrame(model_a_log)
+            total   = len(log_df)
+            correct = log_df["is_correct"].sum()
+            acc     = correct / total
+
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Total Answered", total)
+            c2.metric("Correct",        int(correct))
+            c3.metric("Wrong",          int(total - correct))
+            c4.metric("Session Acc.",   f"{acc*100:.1f}%")
         else:
-            import pandas as pd
-            import numpy as np
-            from sklearn.metrics import (
-                accuracy_score, f1_score,
-                precision_score, recall_score
-            )
-
-            log_df     = pd.DataFrame(model_a_log)
-            y_true     = log_df["is_correct"].astype(int).tolist()
-            y_pred     = [1] * len(y_true)
-
-            total      = len(log_df)
-            n_correct  = log_df["is_correct"].sum()
-            session_acc = n_correct / total
-
-            col1, col2, col3, col4 = st.columns(4)
-            col1.metric("Total Answered", total)
-            col2.metric("Correct", int(n_correct))
-            col3.metric("Wrong", int(total - n_correct))
-            col4.metric("Session Accuracy", f"{session_acc*100:.1f}%")
-
-            st.markdown("---")
-            st.subheader("Trained Model Results (from test set)")
-
-            results_path = os.path.join(
-                BASE_DIR, "data", "processed", "model_a_results.csv"
-            )
-
-            drive_path = "/content/drive/MyDrive/race_rc_project/data/processed/model_a_results.csv"
-
-            if os.path.exists(results_path):
-                trained_df = pd.read_csv(results_path)
-            elif os.path.exists(drive_path):
-                trained_df = pd.read_csv(drive_path)
-            else:
-                trained_df = pd.DataFrame([
-                    {"model": "Logistic Regression", "accuracy": 0.68, "macro_f1": 0.65, "precision": 0.67, "recall": 0.64},
-                    {"model": "SVM (LinearSVC)",      "accuracy": 0.71, "macro_f1": 0.68, "precision": 0.70, "recall": 0.66},
-                    {"model": "Naive Bayes",           "accuracy": 0.62, "macro_f1": 0.60, "precision": 0.61, "recall": 0.58},
-                    {"model": "Soft Voting Ensemble",  "accuracy": 0.72, "macro_f1": 0.69, "precision": 0.71, "recall": 0.68}
-                ])
-
-            st.dataframe(trained_df, use_container_width=True)
-
-            import plotly.express as px
-
-            if "macro_f1" in trained_df.columns and "model" in trained_df.columns:
-                fig = px.bar(
-                    trained_df,
-                    x="model",
-                    y="macro_f1",
-                    color="model",
-                    title="Model A — Macro F1 Comparison",
-                    labels={"macro_f1": "Macro F1 Score", "model": "Model"},
-                    text="macro_f1"
-                )
-                fig.update_traces(texttemplate="%{text:.3f}", textposition="outside")
-                fig.update_layout(showlegend=False, height=400)
-                st.plotly_chart(fig, use_container_width=True)
-
-            st.markdown("---")
-            st.subheader("Unsupervised Model Results")
-
-            unsup_path       = os.path.join(BASE_DIR, "data", "processed", "unsupervised_results.csv")
-            unsup_drive_path = "/content/drive/MyDrive/race_rc_project/data/processed/unsupervised_results.csv"
-
-            if os.path.exists(unsup_path):
-                unsup_df = pd.read_csv(unsup_path)
-                st.dataframe(unsup_df, use_container_width=True)
-            elif os.path.exists(unsup_drive_path):
-                unsup_df = pd.read_csv(unsup_drive_path)
-                st.dataframe(unsup_df, use_container_width=True)
-            else:
-                st.info("Unsupervised results not found. Run Step 12 training first.")
-
-            st.markdown("---")
-            st.subheader("Session Answer History")
-            st.dataframe(log_df, use_container_width=True)
-
-    with tab2:
-        st.subheader("Model B — Distractor & Hint Performance")
-
-        model_b_log = st.session_state.get("model_b_log", [])
-
-        dist_path       = os.path.join(BASE_DIR, "data", "processed", "model_b_distractor_results.csv")
-        dist_drive_path = "/content/drive/MyDrive/race_rc_project/data/processed/model_b_distractor_results.csv"
-        hint_path       = os.path.join(BASE_DIR, "data", "processed", "model_b_hint_results.csv")
-        hint_drive_path = "/content/drive/MyDrive/race_rc_project/data/processed/model_b_hint_results.csv"
-
-        import pandas as pd
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-            st.markdown("**Distractor Ranker Results**")
-            if os.path.exists(dist_path):
-                dist_df = pd.read_csv(dist_path)
-            elif os.path.exists(dist_drive_path):
-                dist_df = pd.read_csv(dist_drive_path)
-            else:
-                dist_df = pd.DataFrame([{
-                    "model": "Distractor Ranker (LR)",
-                    "accuracy": 0.72, "precision": 0.68,
-                    "recall": 0.65, "f1": 0.66
-                }])
-
-            for _, row in dist_df.iterrows():
-                st.metric("Accuracy",  f"{row.get('accuracy',  0):.4f}")
-                st.metric("Precision", f"{row.get('precision', 0):.4f}")
-                st.metric("Recall",    f"{row.get('recall',    0):.4f}")
-                st.metric("F1 Score",  f"{row.get('f1',        0):.4f}")
-
-        with col2:
-            st.markdown("**Hint Ranker Results**")
-            if os.path.exists(hint_path):
-                hint_df = pd.read_csv(hint_path)
-            elif os.path.exists(hint_drive_path):
-                hint_df = pd.read_csv(hint_drive_path)
-            else:
-                hint_df = pd.DataFrame([{
-                    "model": "Hint Ranker (LR)",
-                    "metric": "R2_score",
-                    "value": 0.32
-                }])
-
-            for _, row in hint_df.iterrows():
-                st.metric("R² Score", f"{row.get('value', 0):.4f}")
-                st.caption("R²=1.0 is perfect. R²=0.0 is baseline mean prediction.")
+            st.info("Answer questions in Screen 2 to see live metrics.")
 
         st.markdown("---")
-        st.subheader("Distractor Confusion Matrix")
-        st.markdown("""
-        | | Predicted: Not Distractor | Predicted: Distractor |
-        |---|---|---|
-        | **Actual: Not Distractor** | TN | FP |
-        | **Actual: Distractor** | FN | TP |
-        """)
-        st.caption("Full confusion matrix values are printed during Model B training in Colab.")
+        st.subheader("Trained Model Comparison (Test Set)")
 
-        if len(model_b_log) > 0:
+        found_results = False
+        for path in [
+            os.path.join(BASE_DIR, "data", "processed", "model_a_results.csv"),
+            "/content/drive/MyDrive/race_rc_project/data/processed/model_a_results.csv"
+        ]:
+            if os.path.exists(path):
+                df = pd.read_csv(path)
+                st.dataframe(df, use_container_width=True)
+                if "macro_f1" in df.columns:
+                    import plotly.express as px
+                    fig = px.bar(
+                        df, x="model", y="macro_f1",
+                        color="model", text="macro_f1",
+                        title="Macro F1 by Model"
+                    )
+                    fig.update_traces(texttemplate="%{text:.3f}", textposition="outside")
+                    fig.update_layout(showlegend=False, height=380)
+                    st.plotly_chart(fig, use_container_width=True)
+                found_results = True
+                break
+
+        if not found_results:
+            st.warning("model_a_results.csv not found. Run training steps first.")
+
+        st.markdown("---")
+        st.subheader("Unsupervised Model Results")
+        found_unsup = False
+        for path in [
+            os.path.join(BASE_DIR, "data", "processed", "unsupervised_results.csv"),
+            "/content/drive/MyDrive/race_rc_project/data/processed/unsupervised_results.csv"
+        ]:
+            if os.path.exists(path):
+                st.dataframe(pd.read_csv(path), use_container_width=True)
+                found_unsup = True
+                break
+
+        if not found_unsup:
+            st.info("Unsupervised results not found.")
+
+        # ── NLG Evaluation results (BLEU / ROUGE / METEOR) ──────────────
+        st.markdown("---")
+        st.subheader("NLG Evaluation — BLEU / ROUGE / METEOR")
+        found_nlg = False
+        for path in [
+            os.path.join(BASE_DIR, "data", "processed", "nlg_evaluation_results.csv"),
+            "/content/drive/MyDrive/race_rc_project/data/processed/nlg_evaluation_results.csv"
+        ]:
+            if os.path.exists(path):
+                nlg_df = pd.read_csv(path)
+                st.dataframe(nlg_df, use_container_width=True)
+
+                # Bar chart for BLEU / ROUGE-L / METEOR side by side
+                if "label" in nlg_df.columns:
+                    import plotly.express as px
+                    metrics_present = [
+                        c for c in ["bleu", "rouge1", "rouge2", "rougeL", "meteor"]
+                        if c in nlg_df.columns
+                    ]
+                    if metrics_present:
+                        melted = nlg_df.melt(
+                            id_vars=["label"],
+                            value_vars=metrics_present,
+                            var_name="Metric",
+                            value_name="Score"
+                        )
+                        fig = px.bar(
+                            melted, x="Metric", y="Score",
+                            color="label", barmode="group",
+                            text="Score",
+                            title="NLG Evaluation Scores (BLEU / ROUGE / METEOR)"
+                        )
+                        fig.update_traces(texttemplate="%{text:.3f}", textposition="outside")
+                        fig.update_layout(height=400, yaxis_range=[0, 1])
+                        st.plotly_chart(fig, use_container_width=True)
+
+                st.caption(
+                    "Low scores (0.05–0.25) are expected for classical ML template generation. "
+                    "Neural models achieve 0.3–0.6. See report for discussion."
+                )
+                found_nlg = True
+                break
+
+        if not found_nlg:
+            st.info(
+                "NLG evaluation not run yet. "
+                "Run src/nlg_evaluation.py to generate BLEU/ROUGE/METEOR scores."
+            )
+
+    with tab2:
+        st.subheader("Model B — Distractor & Hint Generation")
+        c1, c2 = st.columns(2)
+
+        with c1:
+            st.markdown("**Distractor Ranker**")
+            found_dist = False
+            for path in [
+                os.path.join(BASE_DIR, "data", "processed", "model_b_distractor_results.csv"),
+                "/content/drive/MyDrive/race_rc_project/data/processed/model_b_distractor_results.csv"
+            ]:
+                if os.path.exists(path):
+                    df = pd.read_csv(path)
+                    for _, row in df.iterrows():
+                        st.metric("Accuracy",  f"{row.get('accuracy',  0):.4f}")
+                        st.metric("Precision", f"{row.get('precision', 0):.4f}")
+                        st.metric("Recall",    f"{row.get('recall',    0):.4f}")
+                        st.metric("F1 Score",  f"{row.get('f1',        0):.4f}")
+                    found_dist = True
+                    break
+            if not found_dist:
+                st.info("Run distractor training to see metrics.")
+
+        with c2:
+            st.markdown("**Hint Ranker**")
+            found_hint = False
+            for path in [
+                os.path.join(BASE_DIR, "data", "processed", "model_b_hint_results.csv"),
+                "/content/drive/MyDrive/race_rc_project/data/processed/model_b_hint_results.csv"
+            ]:
+                if os.path.exists(path):
+                    df = pd.read_csv(path)
+                    for _, row in df.iterrows():
+                        st.metric("R² Score", f"{row.get('value', 0):.4f}")
+                    st.caption("R²=1.0 is perfect. R²=0.0 = baseline mean prediction.")
+                    found_hint = True
+                    break
+            if not found_hint:
+                st.info("Run hint training to see metrics.")
+
+        if st.session_state.get("model_b_log"):
             st.markdown("---")
             st.subheader("Session Hint Usage")
-            import pandas as pd
-            b_df = pd.DataFrame(model_b_log)
-            st.dataframe(b_df, use_container_width=True)
-            total_reveals = b_df["answer_revealed"].sum() if "answer_revealed" in b_df.columns else 0
-            st.metric("Times Answer Revealed", int(total_reveals))
-        else:
-            st.info("No hint sessions yet. Use Screen 3 hints to populate this log.")
+            st.dataframe(
+                pd.DataFrame(st.session_state.model_b_log),
+                use_container_width=True
+            )
 
     with tab3:
-        st.subheader("Inference Latency Tracking")
-
+        st.subheader("Inference Latency")
         session_log = st.session_state.get("session_log", [])
 
-        if len(session_log) == 0:
-            st.info("No inferences run yet. Generate a quiz in Screen 1 first.")
-        else:
-            import pandas as pd
-            import plotly.express as px
+        if session_log:
+            log_df  = pd.DataFrame(session_log)
+            avg_lat = log_df["latency_sec"].mean()
+            max_lat = log_df["latency_sec"].max()
+            min_lat = log_df["latency_sec"].min()
 
-            log_df   = pd.DataFrame(session_log)
-            avg_lat  = log_df["latency_sec"].mean()
-            max_lat  = log_df["latency_sec"].max()
-            min_lat  = log_df["latency_sec"].min()
-
-            col1, col2, col3, col4 = st.columns(4)
-            col1.metric("Total Inferences", len(log_df))
-            col2.metric("Avg Latency",      f"{avg_lat:.2f}s")
-            col3.metric("Max Latency",      f"{max_lat:.2f}s")
-            col4.metric("Min Latency",      f"{min_lat:.2f}s")
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Total Inferences", len(log_df))
+            c2.metric("Avg Latency",      f"{avg_lat:.2f}s")
+            c3.metric("Max Latency",      f"{max_lat:.2f}s")
+            c4.metric("Min Latency",      f"{min_lat:.2f}s")
 
             if max_lat < 10:
-                st.success("✅ All inferences completed under 10 second requirement.")
+                st.success("✅ All inferences under 10 second requirement.")
             else:
-                st.warning("⚠️ Some inferences exceeded 10 second limit.")
+                st.warning("⚠️ Some inferences exceeded 10s limit.")
 
-            st.markdown("---")
-
-            log_df["inference_num"] = range(1, len(log_df) + 1)
+            import plotly.express as px
+            log_df["#"] = range(1, len(log_df) + 1)
             fig = px.line(
-                log_df,
-                x="inference_num",
-                y="latency_sec",
-                title="Inference Latency Over Session",
-                labels={"inference_num": "Inference #", "latency_sec": "Latency (seconds)"},
+                log_df, x="#", y="latency_sec",
+                title="Latency per Inference",
+                labels={"#": "Inference #", "latency_sec": "Seconds"},
                 markers=True
             )
             fig.add_hline(
-                y=10,
-                line_dash="dash",
+                y=10, line_dash="dash",
                 line_color="red",
                 annotation_text="10s limit"
             )
             fig.update_layout(height=350)
             st.plotly_chart(fig, use_container_width=True)
-
-            st.markdown("---")
-            st.subheader("Latency Log")
-            st.dataframe(log_df[["inference_num","latency_sec","article_words","question"]], use_container_width=True)
+            st.dataframe(
+                log_df[["#", "latency_sec", "article_words", "question"]],
+                use_container_width=True
+            )
+        else:
+            st.info("Generate quizzes in Screen 1 to track latency.")
 
     with tab4:
-        st.subheader("Full Session Log")
+        st.subheader("Full Session Log & Export")
 
-        import pandas as pd
+        s_log = st.session_state.get("session_log", [])
+        a_log = st.session_state.get("model_a_log", [])
+        b_log = st.session_state.get("model_b_log", [])
 
-        session_log  = st.session_state.get("session_log",  [])
-        model_a_log  = st.session_state.get("model_a_log",  [])
-        model_b_log  = st.session_state.get("model_b_log",  [])
-
-        col1, col2, col3 = st.columns(3)
-        col1.metric("Inferences Run",    len(session_log))
-        col2.metric("Answers Checked",   len(model_a_log))
-        col3.metric("Hint Sessions",     len(model_b_log))
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Quizzes Generated", len(s_log))
+        c2.metric("Answers Checked",   len(a_log))
+        c3.metric("Hints Used",        len(b_log))
 
         st.markdown("---")
 
-        if len(session_log) > 0:
+        if s_log:
             st.subheader("Inference Log")
-            st.dataframe(pd.DataFrame(session_log), use_container_width=True)
-
-        if len(model_a_log) > 0:
+            st.dataframe(pd.DataFrame(s_log), use_container_width=True)
+        if a_log:
             st.subheader("Answer Verification Log")
-            st.dataframe(pd.DataFrame(model_a_log), use_container_width=True)
-
-        if len(model_b_log) > 0:
+            st.dataframe(pd.DataFrame(a_log), use_container_width=True)
+        if b_log:
             st.subheader("Hint Usage Log")
-            st.dataframe(pd.DataFrame(model_b_log), use_container_width=True)
+            st.dataframe(pd.DataFrame(b_log), use_container_width=True)
 
         st.markdown("---")
-        st.subheader("Export Session Data")
-
-        all_logs = {
-            "inference_log":    session_log,
-            "model_a_log":      model_a_log,
-            "model_b_log":      model_b_log
-        }
+        st.subheader("Export")
 
         export_rows = []
-        for log_name, log_data in all_logs.items():
-            for entry in log_data:
-                row = {"log_type": log_name}
-                row.update(entry)
-                export_rows.append(row)
+        for entry in s_log:
+            r = {"log_type": "inference"}
+            r.update(entry)
+            export_rows.append(r)
+        for entry in a_log:
+            r = {"log_type": "model_a"}
+            r.update(entry)
+            export_rows.append(r)
+        for entry in b_log:
+            r = {"log_type": "model_b"}
+            r.update(entry)
+            export_rows.append(r)
 
         if export_rows:
-            export_df  = pd.DataFrame(export_rows)
-            csv_string = export_df.to_csv(index=False)
-
+            csv_data = pd.DataFrame(export_rows).to_csv(index=False)
             st.download_button(
-                label="⬇️ Download Session CSV",
-                data=csv_string,
+                "⬇️ Download Session CSV",
+                data=csv_data,
                 file_name="quiz_session_results.csv",
                 mime="text/csv",
                 use_container_width=True
             )
-            st.caption("Downloads all session logs as a single CSV file.")
         else:
-            st.info("No session data to export yet. Use the app first.")
+            st.info("Use the app to generate data, then export.")
 
-        st.markdown("---")
-
-        if st.button("🗑️ Clear Session Data", use_container_width=True):
+        if st.button("🗑️ Clear All Session Data", use_container_width=True):
             st.session_state.session_log = []
             st.session_state.model_a_log = []
             st.session_state.model_b_log = []
-            st.success("Session data cleared.")
+            st.success("Session cleared.")
             st.rerun()
+
 
 def main():
     init_session_state()
     models, errors = get_models()
     show_sidebar(models, errors)
 
-    if st.session_state.screen == 1:
+    screen = st.session_state.screen
+    if screen == 1:
         screen_1(models)
-    elif st.session_state.screen == 2:
+    elif screen == 2:
         screen_2(models)
-    elif st.session_state.screen == 3:
+    elif screen == 3:
         screen_3(models)
-    elif st.session_state.screen == 4:
+    elif screen == 4:
         screen_4(models)
 
 
