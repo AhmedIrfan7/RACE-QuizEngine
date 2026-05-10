@@ -9,7 +9,7 @@ MODEL_A_DIR  = os.path.join("models", "model_a", "traditional")
 MODEL_B_DIR  = os.path.join("models", "model_b", "traditional")
 DATA_RAW_DIR = os.path.join("data", "raw")
 
-# ── stopwords for answer extraction ──────────────────────────────────────────
+#stopwords for answer extraction
 _STOPWORDS = {
     "a","an","the","and","or","but","in","on","at","to","for","of","with",
     "by","from","is","was","are","were","be","been","being","have","has",
@@ -24,7 +24,7 @@ _STOPWORDS = {
 }
 
 
-# ── Model loading ─────────────────────────────────────────────────────────────
+#Model loading
 
 def load_all_models(base_dir):
     """Load all trained model pkl files from disk."""
@@ -56,7 +56,7 @@ def load_all_models(base_dir):
     return models, errors
 
 
-# ── Answer extraction ─────────────────────────────────────────────────────────
+#Answer extraction 
 
 def _get_content_words(text):
     words = re.sub(r'[^a-zA-Z\s]', '', text.lower()).split()
@@ -108,7 +108,6 @@ def _extract_key_phrase(sentence):
                 break
 
         phrase_words = words[start:start + 5]
-        # Strip trailing stopwords from phrase
         while phrase_words and phrase_words[-1].lower().rstrip('.,;:') in _STOPWORDS:
             phrase_words = phrase_words[:-1]
 
@@ -116,7 +115,6 @@ def _extract_key_phrase(sentence):
         if len(phrase.split()) >= 2 and len(phrase) > 5:
             return phrase
 
-    # Fallback: take words 1–4 (skip first word which is often article/pronoun)
     words = sentence.split()
     fallback = " ".join(words[1:5]) if len(words) >= 4 else " ".join(words[:4])
     return fallback.rstrip('.,;:!?"\'')
@@ -150,7 +148,7 @@ def extract_answer_from_article(article):
     return phrase
 
 
-# ── Answer verification ───────────────────────────────────────────────────────
+#Answer verification
 
 def verify_answer(article, question, option, models):
     """
@@ -206,7 +204,7 @@ def verify_answer(article, question, option, models):
     return pred, confidence, latency
 
 
-# ── Full inference pipeline ───────────────────────────────────────────────────
+#Full inference pipeline
 
 def run_full_inference(article, models):
     """
@@ -237,17 +235,17 @@ def run_full_inference(article, models):
         from hint_generator       import generate_graduated_hints
 
         import random
-        random.seed()   # fresh seed so each call gives different result
+        random.seed()
 
-        # ── Step 1: Extract a meaningful answer phrase ────────────────────
+        #Extract a meaningful answer phrase
         answer = extract_answer_from_article(article)
 
-        # ── Step 2: Generate question ─────────────────────────────────────
+        #Generate question
         q_ranker = models.get("q_ranker")
         best_q   = select_best_question(article, answer, q_ranker)
         question = best_q["question"]
 
-        # ── Step 3: Generate distractors ──────────────────────────────────
+        #Generate distractors
         dist_ranker = models.get("dist_ranker")
         distractors = generate_distractors(
             article, answer, dist_ranker, n_distractors=3
@@ -259,12 +257,11 @@ def run_full_inference(article, models):
             fb = fallbacks[len(distractors) % len(fallbacks)]
             distractors.append(fb)
 
-        # ── Step 4: Generate graduated hints ─────────────────────────────
+        # Generate graduated hints 
         hint_ranker = models.get("hint_ranker")
         try:
             hints = generate_graduated_hints(article, question, hint_ranker)
         except TypeError:
-            # Some versions only take 2 args
             hints = generate_graduated_hints(article, question)
 
         # Fallback hints if generation fails
@@ -275,7 +272,7 @@ def run_full_inference(article, models):
                 "Hint 3: The answer is stated explicitly somewhere in the passage."
             ]
 
-        # ── Step 5: Shuffle options ───────────────────────────────────────
+        #Shuffle options
         option_keys = ["A", "B", "C", "D"]
         all_options = [answer] + distractors[:3]
         random.shuffle(all_options)
@@ -300,15 +297,13 @@ def run_full_inference(article, models):
     return results
 
 
-# ── Data loading ──────────────────────────────────────────────────────────────
+#Data loading
 
 def load_random_race_sample(base_dir):
     """Load a random row from train.csv and return as a sample dict."""
     import pandas as pd
     import random
-    random.seed()   # fresh seed each call
-
-    # Try multiple paths
+    random.seed()  
     candidates = [
         os.path.join(base_dir, DATA_RAW_DIR, "train.csv"),
         "/content/race_rc_project/data/raw/train.csv",
@@ -378,7 +373,7 @@ def get_default_article():
     }
 
 
-# ── Private helpers ───────────────────────────────────────────────────────────
+#helper function
 
 def _add_src_to_path():
     """Add src/ to sys.path so preprocessing etc. can be imported."""
@@ -386,7 +381,6 @@ def _add_src_to_path():
     src  = os.path.normpath(os.path.join(here, "..", "..", "src"))
     if src not in sys.path:
         sys.path.insert(0, src)
-    # Also try common Colab path
     colab_src = "/content/race_rc_project/src"
     if os.path.exists(colab_src) and colab_src not in sys.path:
         sys.path.insert(0, colab_src)

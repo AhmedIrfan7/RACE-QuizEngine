@@ -20,7 +20,7 @@ STOPWORDS = [
 ]
 
 # Verb fragments that indicate the answer is NOT a person/place/time
-# — if answer starts with these, always default to "what"
+# if answer starts with these, always default to "what"
 VERB_FRAGMENTS = [
     "said", "told", "asked", "thought", "felt", "wanted", "needed",
     "tried", "went", "came", "had", "was", "were", "have", "been",
@@ -134,7 +134,6 @@ def clean_answer_for_template(answer):
         # If no good word found, just take first 2 words
         return " ".join(words[:2])
 
-    # Normal case: take first 4 words max
     short = " ".join(words[:4])
     return short.rstrip(".,;:")
 
@@ -160,38 +159,38 @@ def select_wh_word(sentence, answer):
     answer_words  = [w.strip(".,;:") for w in answer_lower.split()]
     sent_lower    = sentence.lower()
 
-    # Rule 0: If answer starts with a verb fragment, always use "what"
+    # If answer starts with a verb fragment, always use "what"
     if is_verb_fragment_answer(answer):
         return "what"
 
-    # Rule 0b: If answer is just punctuation or very short, use "what"
+    # If answer is just punctuation or very short, use "what"
     if len(answer.strip()) < 3:
         return "what"
 
-    # Rule 1: Check if answer itself contains person keywords
+    # Check if answer itself contains person keywords
     if any(kw in answer_words for kw in PERSON_KEYWORDS):
         return "who"
 
-    # Rule 2: Check if answer itself contains place keywords
+    # Check if answer itself contains place keywords
     if any(kw in answer_words for kw in PLACE_KEYWORDS):
         return "where"
 
-    # Rule 3: Check if answer itself contains time keywords
+    # Check if answer itself contains time keywords
     if any(kw in answer_words for kw in TIME_KEYWORDS):
         return "when"
 
-    # Rule 4: Check sentence for reason keywords
+    # Check sentence for reason keywords
     if any(kw in sent_lower for kw in REASON_KEYWORDS):
         return "why"
 
-    # Rule 5: Check if answer is a number or contains how/method keywords
+    # Check if answer is a number or contains how/method keywords
     answer_stripped = answer.strip()
     if answer_stripped.replace(",", "").replace(".", "").isdigit():
         return "how"
     if any(kw in answer_words for kw in HOW_KEYWORDS):
         return "how"
 
-    # Rule 6: Check sentence for contextual keywords
+    # Check sentence for contextual keywords
     if any(kw in sent_lower for kw in PERSON_KEYWORDS):
         # Only use "who" if the answer also sounds like a person reference
         if any(kw in answer_words for kw in ["he", "she", "his", "her", "him"]):
@@ -203,7 +202,7 @@ def select_wh_word(sentence, answer):
     if any(kw in sent_lower for kw in TIME_KEYWORDS):
         return "when"
 
-    # Default: "what" is the safest and most common question type
+    # Default
     return "what"
 
 
@@ -216,7 +215,6 @@ def apply_wh_template(sentence, answer, wh_word="what"):
     if wh_word not in WH_TEMPLATES:
         wh_word = "what"
 
-    # Safety check: for who/where/when, re-validate
     if wh_word == "who" and is_verb_fragment_answer(answer):
         wh_word = "what"
     if wh_word == "where" and is_verb_fragment_answer(answer):
@@ -297,7 +295,6 @@ def generate_question_candidates(article, answer):
             "wh_word":  wh
         })
 
-    # Deduplicate by wh_word — avoid 3 identical "what" questions
     seen_wh = set()
     unique  = []
     for q in questions:
@@ -305,7 +302,6 @@ def generate_question_candidates(article, answer):
             unique.append(q)
             seen_wh.add(q["wh_word"])
         else:
-            # Add with a different template by cycling
             unique.append(q)
 
     return unique if unique else questions
@@ -438,7 +434,7 @@ def build_ranker_training_data(df, sample_size=500):
 
 
 if __name__ == "__main__":
-    # Quick sanity test
+    #test
     article = (
         "The Amazon rainforest produces more than twenty percent of the world's oxygen. "
         "It covers over five million square kilometers across nine countries in South America. "

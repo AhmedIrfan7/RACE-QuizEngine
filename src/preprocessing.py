@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 from sklearn.model_selection import train_test_split
 from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.preprocessing import LabelEncoder
 import joblib
 
 
@@ -18,8 +19,8 @@ STOPWORDS = [
     "them", "my", "your", "his", "their", "our", "also", "just", "up",
     "about", "into", "through", "during", "before", "after", "above",
     "below", "between", "each", "other", "such", "own", "same", "too",
-    "very", "s", "t", "once", "here", "there", "all", "am", "any",
-    "only", "while", "out", "over", "more"
+    "very", "s", "t", "than", "then", "once", "here", "there", "all",
+    "am", "any", "only", "same", "so", "while", "out", "over", "more"
 ]
 
 
@@ -72,6 +73,7 @@ def build_input_text(article, question, option):
 
 def build_binary_dataset(df):
     rows = []
+    label_map = {"A": 0, "B": 1, "C": 2, "D": 3}
     option_cols = ["A", "B", "C", "D"]
 
     for _, row in df.iterrows():
@@ -87,6 +89,7 @@ def build_binary_dataset(df):
 
     result = pd.DataFrame(rows)
     print("Binary dataset built — rows:", len(result))
+    print("Label balance:")
     print(result["label"].value_counts(normalize=True).round(4))
     return result
 
@@ -99,7 +102,7 @@ def fit_vectorizer(texts, max_features=5000):
         token_pattern=r"(?u)\b\w\w+\b"
     )
     vectorizer.fit(texts)
-    print("Vectorizer fitted — vocabulary size:", len(vectorizer.vocabulary_))
+    print("Vectorizer fitted, vocabulary size:", len(vectorizer.vocabulary_))
     return vectorizer
 
 
@@ -117,7 +120,7 @@ def save_features(X, y, X_path, y_path):
     os.makedirs(os.path.dirname(X_path), exist_ok=True)
     joblib.dump(X, X_path)
     joblib.dump(y, y_path)
-    print("Features saved — X:", X.shape, "| y:", y.shape)
+    print("Features saved, X shape:", X.shape, "| y shape:", y.shape)
 
 
 def load_vectorizer(load_path):

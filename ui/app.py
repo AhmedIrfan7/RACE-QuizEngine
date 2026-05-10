@@ -113,12 +113,12 @@ def show_sidebar(models, errors):
                     st.caption(e)
 
         st.markdown("---")
-        st.caption("FAST-NUCES AI Project — Spring 2026")
+        #st.caption("FAST-NUCES AI Project — Spring 2026")
         st.caption("Classical ML | One-Hot Encoding")
 
 
 def screen_1(models):
-    st.title("📝 Step 1 — Enter a Reading Passage")
+    st.title("📝 Enter a Reading Passage")
     st.markdown("Paste a passage, upload a .txt file, or load a random RACE sample.")
     st.markdown("---")
 
@@ -163,7 +163,7 @@ def screen_1(models):
         st.info(
             "• Use 50–500 words for best results\n"
             "• English text only\n"
-            "• The system uses classical ML (no neural networks)"
+            "• The system uses classical ML"
         )
 
     with col1:
@@ -184,7 +184,7 @@ def screen_1(models):
             elif word_count < 20:
                 st.caption(f"⚠️ Word count: {word_count} (too short)")
             elif word_count > 800:
-                st.caption(f"⚠️ Word count: {word_count} (very long — may be slow)")
+                st.caption(f"⚠️ Word count: {word_count} (very long, may be slow)")
             else:
                 st.caption(f"✅ Word count: {word_count}")
 
@@ -227,9 +227,6 @@ def screen_1(models):
                     st.warning("Make sure all model files are loaded (check sidebar).")
                     st.info("You can still use Screen 2 with the default example question.")
                 else:
-                    # ── FIX: if this was a RACE sample, use the ORIGINAL question
-                    # and options instead of the ML-generated ones.
-                    # Only hints come from inference (RACE has no reference hints).
                     if race_sample is not None:
                         st.session_state.question    = race_sample["question"]
                         st.session_state.options     = {
@@ -240,12 +237,10 @@ def screen_1(models):
                         }
                         st.session_state.correct_key = race_sample["answer"]
                     else:
-                        # Custom pasted text — use ML-generated question
                         st.session_state.question    = results["question"]
                         st.session_state.options     = results["options"]
                         st.session_state.correct_key = results["correct_key"]
 
-                    # Hints always come from inference (generated from article)
                     st.session_state.hints       = results["hints"]
                     st.session_state.hints_shown = []
                     st.session_state.user_answer = None
@@ -278,7 +273,7 @@ def screen_1(models):
 
 
 def screen_2(models):
-    st.title("❓ Step 2 — Answer the Quiz")
+    st.title("❓ Answer the Quiz")
     st.markdown("---")
 
     if not st.session_state.question:
@@ -425,7 +420,7 @@ def screen_2(models):
 
 
 def screen_3(models):
-    st.title("💡 Step 3 — Hints")
+    st.title("💡 Hints")
     st.markdown("Hints are revealed one at a time. Use all three to unlock the answer.")
     st.markdown("---")
 
@@ -450,7 +445,7 @@ def screen_3(models):
     hints_shown = st.session_state.hints_shown
     n_shown     = len(hints_shown)
 
-    labels = ["Hint 1 — General Clue", "Hint 2 — More Specific", "Hint 3 — Near Answer"]
+    labels = ["Hint 1 : General Clue", "Hint 2 : More Specific", "Hint 3 : Near Answer"]
     colors = ["#fff3cd", "#cce5ff", "#d4edda"]
     icons  = ["🔵", "🟡", "🟢"]
 
@@ -539,13 +534,11 @@ def screen_3(models):
 
 
 def screen_4(models):
-    st.title("📊 Step 4 — Analytics Dashboard")
+    st.title("📊 Analytics Dashboard")
     st.markdown("Model performance, latency tracking, and session export.")
     st.markdown("---")
 
     
-
-    # ── Resolve paths robustly — try local Colab path first, then Drive ──
     def find_csv(filename):
         candidates = [
             os.path.join(BASE_DIR, "data", "processed", filename),
@@ -561,7 +554,7 @@ def screen_4(models):
         "📈 Model A", "🎯 Model B", "⏱️ Latency", "📋 Session Log"
     ])
 
-    # ── TAB 1: MODEL A ────────────────────────────────────────────────────
+    # TAB 1: MODEL A 
     with tab1:
         st.subheader("Model A — Answer Verification (Session)")
         model_a_log = st.session_state.get("model_a_log", [])
@@ -634,7 +627,7 @@ def screen_4(models):
             st.info("unsupervised_results.csv not found.")
 
         st.markdown("---")
-        st.subheader("NLG Evaluation — BLEU / ROUGE / METEOR")
+        st.subheader("NLG Evaluation : BLEU / ROUGE / METEOR")
 
         path_nlg = find_csv("nlg_evaluation_results.csv")
         if path_nlg:
@@ -675,9 +668,9 @@ def screen_4(models):
                 "Run the NLG evaluation cell in colab_setup.ipynb to generate BLEU/ROUGE/METEOR scores."
             )
 
-    # ── TAB 2: MODEL B ────────────────────────────────────────────────────
+    # MODEL B 
     with tab2:
-        st.subheader("Model B — Distractor & Hint Generation")
+        st.subheader("Model B : Distractor & Hint Generation")
         c1, c2 = st.columns(2)
 
         with c1:
@@ -707,8 +700,7 @@ def screen_4(models):
                         st.metric("R² Score", f"{r2:.4f}")
                         if r2 < 0:
                             st.warning(
-                                "R² is negative — model performs worse than predicting "
-                                "the mean. Retrain with sample_size=3000 to improve."
+                                "R² is negative"
                             )
                         elif r2 < 0.1:
                             st.caption("Low R² is expected for classical ML sentence ranking.")
@@ -731,7 +723,7 @@ def screen_4(models):
             except Exception as e:
                 st.error(f"Error rendering hint log: {e}")
 
-    # ── TAB 3: LATENCY ────────────────────────────────────────────────────
+    # LATENCY 
     with tab3:
         st.subheader("Inference Latency")
         session_log = st.session_state.get("session_log", [])
@@ -778,7 +770,7 @@ def screen_4(models):
         else:
             st.info("Generate quizzes in Screen 1 to track latency here.")
 
-    # ── TAB 4: SESSION LOG ────────────────────────────────────────────────
+    # SESSION LOG
     with tab4:
         st.subheader("Full Session Log & Export")
 
